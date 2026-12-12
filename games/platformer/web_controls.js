@@ -6,7 +6,7 @@ function platformDiagnostics(state){
  if(state)platformDevice=state;
  const output=document.getElementById('platform-input-debug');if(!output)return;
  const held=[...platformKeys,...[...platformPointers.values()].map(p=>p.action)];
- output.textContent=JSON.stringify({controls:'games11',held,requestedMove:platformSnapshot().move,
+ output.textContent=JSON.stringify({controls:'games12',held,requestedMove:platformSnapshot().move,
   receivedMove:platformDevice.inputMove,inputAgeMs:platformDevice.inputAgeMs,
   playerX:platformDevice.playerX,velocityX:platformDevice.velocityX},null,2);
 }

@@ -1,6 +1,6 @@
 # How GeekTV Play Lab works
 
-This document describes the code currently in this workspace and installed as **3.17.0-geektv-games11** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
+This document describes the code currently in this workspace and installed as **3.17.0-geektv-games12** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
 
 ## 1. The whole system
 
@@ -540,3 +540,5 @@ Window-level capturing pointer-up/cancel handlers release tracked pointers even 
 The control tests cover non-primary Right re-press/release, non-primary Left overriding stale Right, old releases not cancelling a newer owner, capture failure with window-level release/cancel, all fingers lifting, explicit reset, stale keyboard holds, and key-up after form focus. Existing tests for idle viewers, independent Jump, delayed capture loss and jump-counter synchronization continue to pass. The diagnostic panel identifies the new page with `controls: games11`; reload `/play` after updating. The firmware archive is `firmware/geektv-games11/` in the workspace.
 
 Games11 hardware verification passed for movement, jumping, input expiry and game switching. Actual browser input moved x≈48 → 222 with Right and back to x≈119 with Left. Activating Release controls kept the current game/position, and diagnostics reported `controls: games11`, `held: []`, `requestedMove: 0`, `receivedMove: 0`. The synthetic stale non-primary re-press test failed against games10 before the fix and passed afterward.
+
+Games12 disables text selection and long-press callouts across the `/play` control surface using both standard and WebKit CSS. Delegated `selectstart`/`contextmenu` handlers suppress selection menus outside editable form fields and the copyable input diagnostics. The caption field and diagnostic text retain normal editing/copying. Reload the page after updating to load these rules.
