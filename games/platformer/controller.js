@@ -137,3 +137,12 @@ $('settings').addEventListener('close', () => { releasePlatform(); $('settings-o
 $('restart').onclick = () => { platformReleaseControls(); restartPending = true; $('settings').close(); };
 $('debug-ui').onchange = () => { debugPending = $('debug-ui').checked; };
 for (const event of ['selectstart', 'contextmenu']) document.addEventListener(event, e => e.preventDefault());
+
+// Safari can still rubber-band a non-overflowing document. Keep game gestures
+// local, while allowing vertical scrolling inside the modal settings panel.
+document.addEventListener('touchmove', event => {
+  const target = event.target;
+  if (!$('settings').open || !target.closest?.('#settings')) {
+    if (event.cancelable) event.preventDefault();
+  }
+}, { passive: false });

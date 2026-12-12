@@ -9,11 +9,12 @@
     :root { color-scheme: dark; font: 16px system-ui, sans-serif; color: #eff7eb; background: #101d32; }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    body { margin: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
+    body { position: fixed; inset: 0; margin: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
     button, a { -webkit-tap-highlight-color: transparent; }
     button { font: inherit; color: inherit; cursor: pointer; }
     button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #fff4bd; outline-offset: 4px; }
-    main { height: 100svh; height: 100dvh; min-height: 360px; max-width: 900px; margin: auto; display: flex; flex-direction: column; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); gap: 12px; }
+    main { touch-action: none; overflow: hidden; height: 100svh; height: 100dvh; max-width: 900px; margin: auto; display: flex; flex-direction: column; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); gap: 12px; }
     header { display: flex; align-items: center; justify-content: space-between; }
     .brand { font-size: .8rem; font-weight: 750; letter-spacing: .16em; color: #b6c6d6; }
     #settings-open { width: 48px; height: 48px; border: 1px solid #526178; border-radius: 50%; background: #21314a; font-size: 1.65rem; }
@@ -29,7 +30,7 @@
     [data-platform][aria-pressed="true"] { background: #b7e5a5; color: #172f29; box-shadow: inset 0 4px #0002; }
     [data-platform]:disabled { opacity: .4; cursor: wait; }
     .arrow { width: clamp(44px, 13vw, 80px); height: 65%; max-height: 84px; pointer-events: none; }
-    dialog { width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 40px); overflow: auto; border: 1px solid #60748a; border-radius: 24px; padding: 24px; background: #1b2c42; color: #eff7eb; }
+    dialog { width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 40px); overflow: auto; overscroll-behavior: none; touch-action: pan-y; -webkit-overflow-scrolling: touch; border: 1px solid #60748a; border-radius: 24px; padding: 24px; background: #1b2c42; color: #eff7eb; }
     dialog::backdrop { background: #050e20b8; }
     .settings-heading { display: flex; align-items: center; justify-content: space-between; }
     h2 { margin: 0; font-size: 1.4rem; }
