@@ -1,5 +1,7 @@
 # Platformer profiling: games17 daytime theme
 
+The subsequent [games18 driver optimization](performance-games18.md) reduces transfer time to about 28.9 ms. This document preserves the original 38 ms baseline and diagnosis.
+
 The main limit is **full-screen display output**, not the pig, game physics or the choice of HTTP/WebSocket. Continuous scrolling measured **17.33 scene FPS**, or **57.69 ms per frame**. Of that, **38.08 ms (66%)** is in the display-transfer phase. A 30 FPS budget is only 33.33 ms: the transfer phase alone exceeds it.
 
 These measurements use the installed `3.17.0-geektv-games17` firmware on the GeekMagic Ultra at `192.168.0.27`. No firmware changes or device settings were installed during this investigation. Raw before/after counters, durations and methodology are in [performance-games17-results.json](performance-games17-results.json). The earlier, smaller play-area investigation is preserved in [performance.md](performance.md).

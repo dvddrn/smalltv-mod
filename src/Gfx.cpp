@@ -5,6 +5,9 @@
 #include "MessageWrap.h"
 #include <Arduino_GFX_Library.h>
 #include <SPI.h>
+#if defined(ESP8266) && defined(GEEKTV_GAMES_ONLY) && !defined(GEEKTV_SLOW_PIXELS)
+#include "display/Esp8266GameSPI.h"
+#endif
 #if !defined(SMALLTV_FAMILY_ESP32)
 #include <sigma_delta.h>   // ESP8266 core: the hardware sigma-delta generator
 #endif
@@ -151,7 +154,11 @@ void gfxBegin(const Settings& s) {
   // the panel's CS is tied to GND and is never toggled.
   bus = new Arduino_HWSPI(TFT_DC, TFT_CS, TFT_SCLK, TFT_MOSI, GFX_NOT_DEFINED, &SPI);
 #else
+#if defined(GEEKTV_GAMES_ONLY) && !defined(GEEKTV_SLOW_PIXELS)
+  bus = new Esp8266GameSPI(TFT_DC, TFT_CS);
+#else
   bus = new Arduino_HWSPI(TFT_DC, TFT_CS);   // ESP8266 HW-SPI (fixed SCLK/MOSI)
+#endif
 #endif
   // IPS=true so the panel colors are not inverted. The ST7789(V) has 240x320
   // RAM against 240x240 glass, so the rotation 2/3 row offset (TFT_ROW_OFFSET2,
