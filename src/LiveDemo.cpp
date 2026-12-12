@@ -250,6 +250,7 @@ void liveStats(JsonObject out) {
     out["playerX"] = platformGame.sim.x;
     out["playerY"] = platformGame.sim.y;
     out["grounded"] = platformGame.sim.grounded;
+    out["facingRight"] = platformGame.sim.facingRight;
     out["velocityX"] = platformGame.sim.vx;
     out["jumpSeq"] = platformGame.jumpSequence();
   }

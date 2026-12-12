@@ -46,6 +46,35 @@ int main() {
   for (int i = 0; i < 125; ++i)
     s.step(.008f, 1);
   assert(s.x > 80 && s.vx > 0);
+  // Facing follows actual movement and survives stopping / vertical jumping.
+  s.reset();
+  assert(s.facingRight);
+  for (int i = 0; i < 30; ++i)
+    s.step(.008f, -1);
+  assert(!s.facingRight);
+  for (int i = 0; i < 100; ++i)
+    s.step(.008f, 0);
+  assert(s.vx == 0 && !s.facingRight);
+  s.jump();
+  s.step(.008f, 0);
+  assert(!s.facingRight && !s.grounded);
+  for (int i = 0; i < 100; ++i)
+    s.step(.008f, 1);
+  assert(s.facingRight);
+  // Opposite input does not flip the sprite while momentum still carries her right.
+  s.vx = 90;
+  s.step(.008f, -1);
+  assert(s.vx > 0 && s.facingRight);
+  for (int i = 0; i < 30; ++i)
+    s.step(.008f, -1);
+  assert(s.vx < 0 && !s.facingRight);
+  s.x = 0;
+  s.vx = 0;
+  for (int i = 0; i < 30; ++i)
+    s.step(.008f, -1);
+  assert(s.x == 0 && !s.facingRight);
+  s.reset();
+  assert(s.facingRight);
   // No spontaneous air-jumps; long-running movement stays finite and above the floor.
   s.reset();
   for (int i = 0; i < 100000; ++i) {

@@ -11,7 +11,7 @@ static const Platform platforms[] = {{240, 166, 72}, {410, 132, 64},  {650, 158,
 struct Simulation {
   static constexpr int width = 24, height = 32, ground = 208;
   float x = 48, y = 176, vx = 0, vy = 0;
-  bool grounded = true;
+  bool grounded = true, facingRight = true;
   float coyote = .10f, buffer = 0, walk = 0;
   void reset() {
     *this = Simulation();
@@ -22,7 +22,12 @@ struct Simulation {
   void step(float dt, int move) {
     const float target = move * 90.f, accel = (move ? 700.f : 900.f) * dt;
     vx += fmaxf(-accel, fminf(accel, target - vx));
+    const float previousX = x;
     x = fmaxf(0, fminf(2200.f, x + vx * dt));
+    // Remember actual travel, including momentum during a reversal. Standing
+    // still, jumping vertically or pressing into a wall retains the last facing.
+    if (x != previousX)
+      facingRight = x > previousX;
     if ((x == 0 && vx < 0) || (x == 2200 && vx > 0))
       vx = 0;
     walk += fabsf(vx) * dt;

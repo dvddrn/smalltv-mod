@@ -43,6 +43,7 @@ int main() {
         selective.sim.y = reference.sim.y = y;
         selective.sim.vx = reference.sim.vx = 90;
         selective.sim.walk = reference.sim.walk = frame * 8;
+        selective.sim.facingRight = reference.sim.facingRight = scenes % 3 == 0;
         // Force graph transitions through sky, cloud and moving sprite poses.
         graph.setEnabled(scenes % 5 < 3);
         graph.record(scenes % 41);
@@ -58,6 +59,36 @@ int main() {
       }
     }
   }
+  // A facing-only change at exactly the same position must redraw the sprite.
+  graph.setEnabled(false);
+  selective.sim.x = reference.sim.x = 48;
+  selective.sim.y = reference.sim.y = 176;
+  selective.sim.walk = reference.sim.walk = 0;
+  Screen rightFacing;
+  for (bool right : {true, false, true}) {
+    selective.sim.facingRight = reference.sim.facingRight = right;
+    target = &selectivePixels;
+    selective.draw(&graph);
+    target = &referencePixels;
+    reference.invalidate();
+    reference.draw(&graph);
+    assert(selectivePixels == referencePixels);
+    if (right)
+      rightFacing = selectivePixels;
+    else {
+      assert(selectivePixels != rightFacing);
+      for (int y = 0; y < 32; ++y)
+        for (int x = 0; x < 24; ++x)
+          assert(selectivePixels[(176 + y) * 240 + 48 + x] ==
+                 rightFacing[(176 + y) * 240 + 48 + 23 - x]);
+    }
+  }
+  // Verify mirrored artwork independently of the full/partial renderer paths.
+  for (int frame = 0; frame < 2; ++frame)
+    for (int y = 0; y < 16; ++y)
+      for (int x = 0; x < 12; ++x)
+        assert(platformer::heroPixel(x, y, false, frame) ==
+               platformer::heroPixel(11 - x, y, true, frame));
   // Graph-only updates invalidate only intersecting cached tiles, and their
   // later full-scene comparisons must still restore exactly the same pixels.
   for (int i = 0; i < 10; ++i) {

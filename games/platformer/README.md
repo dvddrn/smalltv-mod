@@ -1,6 +1,6 @@
 # Star Walk platform demo
 
-A device-local platformer with its own family-facing controller on `/play`. The development selector remains on `/lab`. Hold left/right and tap Jump; keyboard arrows plus Space/Up also work. The character faces right, with a two-frame walking animation, gravity, acceleration/friction, a scrolling camera, parallax stars, distant ridges and one-way raised platforms. There are no enemies, lives or gaps in this demo. Restart demo returns to the start.
+A device-local platformer with its own family-facing controller on `/play`. The development selector remains on `/lab`. Hold left/right and tap Jump; keyboard arrows plus Space/Up also work. The character faces the last direction she traveled, with a two-frame walking animation, gravity, acceleration/friction, a scrolling camera, parallax stars, distant ridges and one-way raised platforms. There are no enemies, lives or gaps in this demo. Restart demo returns to the start.
 
 - `Simulation.h`: pure C++ rules; 90 px/s walking, 780 px/s² gravity, -300 px/s jump impulse, short coyote time/jump buffering. World x is bounded at 0–2200.
 - `Sprite.h`: small flash-resident palette sprite at 2x scale.
@@ -21,6 +21,7 @@ c++ -std=c++11 -Wall -Wextra -pedantic games/platformer/test_simulation.cpp -o /
 node games/platformer/test_controls.mjs
 node games/platformer/test_controller.mjs
 python3 games/platformer/test_device.py --host 192.168.0.27
+python3 games/platformer/test_facing_device.py --host 192.168.0.27
 python3 games/platformer/benchmark_device.py --host 192.168.0.27 --output /tmp/platformer-benchmark.json
 ```
 
@@ -71,3 +72,5 @@ Current full-screen/daytime profiling: [games17 frame budget and next optimizati
 Games18 replaces only the ESP8266 games build's RGB565 pixel writer with a pipelined FIFO path. Full-frame transfer drops from about 38.1 to 28.9 ms without changing artwork, pixel count or clocks. See [driver measurements and remaining limits](performance-games18.md) and [implementation/tests](../../src/display/README.md). Selective region rendering remains a separate next step.
 
 Selective-redraw prototype: [content-derived selective redraws](selective-redraw-exploration.md). The installed games19 experiment currently uses a ~2 KB exact solid-color tile cache, with full redraw available for A/B comparison. The exploration documents the measured tradeoffs and correctness checks.
+
+Games20 makes Peppa face her last actual horizontal movement direction. The initial/reset pose faces right; releasing movement, jumping in place or pressing into a boundary preserves her facing. Momentum during reversal keeps the old facing until she actually starts traveling the other way. `Simulation::facingRight` owns the state and live telemetry exposes `facingRight`. `Sprite.h::heroPixel` derives the left-facing variant by mirroring the complete right-facing walking pose, so both directions share one editable sprite map. A facing change participates in scene invalidation, and the tile cache compares the resulting pixels normally. Native checks cover motion/reversal/idle/jump facing, mirrored sprite pixels/feet, actual mirrored rendered output, and full-versus-selective screen equivalence.

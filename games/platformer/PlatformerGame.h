@@ -101,7 +101,8 @@ public:
     const int px = int(sim.x) - camera, py = int(sim.y);
     const int frame = sim.grounded && fabsf(sim.vx) > 8 ? int(sim.walk / 7) % 2 : 0;
     const bool sceneChanged = !painted || px != previousX || py != previousY ||
-                              camera != previousCamera || frame != previousFrame;
+                              camera != previousCamera || frame != previousFrame ||
+                              sim.facingRight != previousFacingRight;
     const uint32_t graphRevision = graph ? graph->visibleRevision() : 0;
     if (!sceneChanged && graphRevision == previousGraphRevision)
       return;
@@ -206,18 +207,9 @@ public:
             int sx = px + hx;
             if (sx < left || sx >= left + width)
               continue;
-            int sourceX = hx / 2;
-            if (hy >= 24 && frame) {
-              if (sourceX < 6)
-                --sourceX;
-              else
-                ++sourceX;
-            }
-            if (sourceX >= 0 && sourceX < 12) {
-              char v = pgm_read_byte(&hero[hy / 2][sourceX]);
-              if (v != '.')
-                row[sx - left] = palette[int(v)];
-            }
+            const char pixel = heroPixel(hx / 2, hy / 2, sim.facingRight, frame);
+            if (pixel != '.')
+              row[sx - left] = palette[int(pixel)];
           }
         if (graph && graph->enabled() && sy >= FpsGraph::top &&
             sy < FpsGraph::top + FpsGraph::size) {
@@ -293,6 +285,7 @@ public:
     previousY = py;
     previousCamera = camera;
     previousFrame = frame;
+    previousFacingRight = sim.facingRight;
   }
 
 private:
@@ -315,6 +308,6 @@ private:
            paintWindowCount = 0;
   float paintFps = 0;
   uint64_t paintUs = 0, terrainUs = 0, objectsUs = 0, transferUs = 0, yieldUs = 0;
-  bool painted = false;
+  bool painted = false, previousFacingRight = true;
 };
 } // namespace platformer
