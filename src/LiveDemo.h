@@ -12,3 +12,5 @@ void liveStats(JsonObject out);
 
 void liveInvalidate();
 void liveShowIdle(const char* ip);
+
+void livePlatformInput(int move, uint32_t jumpSequence);

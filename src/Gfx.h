@@ -42,6 +42,7 @@ Arduino_GFX* gfxDev();                 // shared draw target for feature rendere
 // goes writePixel per pixel (~1 s per frame on the ESP8266); this streams
 // the same 115 KB in one window (~30-50 ms) so the frame sweep is a blur
 // instead of a visible curtain.
+void gfxBlitRegionBegin(int x, int y, int width, int height);
 void gfxBlitBegin();
 void gfxBlitRow(uint16_t* row, uint32_t len);
 void gfxBlitEnd();

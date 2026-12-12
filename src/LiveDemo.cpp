@@ -1,5 +1,6 @@
 #include "LiveDemo.h"
 #include "Pong.h"
+#include "../games/platformer/PlatformerGame.h"
 #include "Gfx.h"
 #include <Arduino_GFX_Library.h>
 
@@ -12,16 +13,20 @@ uint32_t lastFrame = 0, maxGap = 0;
 uint32_t fpsWindowStart = 0, fpsWindowFrames = 0;
 float recentFps = 0;
 bool fpsDirty = true;
-bool pongMode=false;
+bool pongMode=false, platformMode=false;
+platformer::Game platformGame;
 Pong pong;
 int oldPaddle=-1, oldCpu=-1, oldPX=-1, oldPY=-1;
 uint32_t physicsAt=0;
 char text[33] = "Drag on your phone";
 }
+void livePlatformInput(int move,uint32_t jumpSequence) { if(platformMode)platformGame.input(move,jumpSequence,millis()); }
 bool liveActive() { return enabled; }
 void liveSetGame(const char* game, bool restart) {
   const bool wanted=strcmp(game,"pong")==0;
-  if (wanted!=pongMode || restart) {
+  const bool platformWanted=strcmp(game,"platformer")==0;
+  if (wanted!=pongMode || platformWanted!=platformMode || restart) {
+    platformMode=platformWanted; platformGame.reset(millis());
     pongMode=wanted; pong.reset(); physicsAt=millis(); dirty=true;
   }
 }
@@ -31,8 +36,8 @@ void liveResetStats() {
 }
 void liveSetEnabled(bool value) {
   if (value && !enabled) { dirty = true; oldX = oldY = oldBall = -1; nextFrame = 0; liveResetStats(); }
-  if (value && !enabled) physicsAt=millis();
-  if (enabled && !value) idleDirty=true;
+  if (value && !enabled) { physicsAt=millis(); platformGame.reset(millis()); }
+  if (enabled && !value) { idleDirty=true; platformGame.release(); }
   enabled = value;
 }
 void liveSetPosition(int nx, int ny) { x = constrain(nx, 16, 224); y = constrain(ny, 65, 204); pong.target(y); }
@@ -45,6 +50,7 @@ void liveRender() {
   if (!enabled) return;
   const uint32_t begin = micros(), now = millis();
   auto* g = gfxDev();
+  if(platformMode) platformGame.update(now);
   if (pongMode) {
     // Bound catch-up after a stall; fixed substeps make physics independent of requests.
     uint32_t elapsed=now-physicsAt; physicsAt=now;
@@ -55,7 +61,11 @@ void liveRender() {
   }
   if (dirty) {
     g->fillScreen(C_BLACK);
-    if (pongMode) {
+    if(platformMode) {
+      gfxDrawCentered("STAR WALK",10,2,C_WHITE);
+      gfxDrawCentered("LEFT / RIGHT / JUMP",225,1,C_GRAY);
+      platformGame.invalidate();
+    } else if (pongMode) {
       char score[32]; snprintf(score,sizeof(score),"YOU %u : %u CPU",pong.you,pong.opponent);
       gfxDrawCentered(score,10,2,C_GREEN);
       g->drawFastHLine(8,56,224,C_DGRAY); g->drawFastHLine(8,212,224,C_DGRAY);
@@ -83,7 +93,7 @@ void liveRender() {
     gfxDrawCentered(label, 34, 1, C_GRAY);
     fpsDirty = false;
   }
-  if (pongMode) {
+  if(platformMode) { platformGame.draw(); } else if (pongMode) {
     if (oldPaddle>=0) g->fillRect(16,oldPaddle-16,6,33,C_BLACK);
     if (oldCpu>=0) g->fillRect(218,oldCpu-16,6,33,C_BLACK);
     if (oldPX>=0) g->fillRect(oldPX-3,oldPY-3,7,7,C_BLACK);
@@ -104,7 +114,7 @@ void liveRender() {
   lastDraw = micros() - begin;
   totalDraw += lastDraw; if (lastDraw > maxDraw) maxDraw = lastDraw;
   if (lastFrame && now-lastFrame > maxGap) maxGap = now-lastFrame;
-  lastFrame = now; ++frames; nextFrame = millis() + 33;
+  lastFrame = now; ++frames; nextFrame = platformMode ? now + 33 : millis() + 33;
 }
 void liveService() { if (enabled && int32_t(millis()-nextFrame) >= 0) liveRender(); }
 void liveStats(JsonObject out) {
@@ -114,7 +124,8 @@ void liveStats(JsonObject out) {
   out["recentFps"] = recentFps;
   out["lastDrawUs"] = lastDraw; out["meanDrawUs"] = frames ? double(totalDraw)/frames : 0;
   out["maxDrawUs"] = maxDraw; out["maxFrameGapMs"] = maxGap;
-  out["game"] = pongMode ? "pong" : "debug";
+  out["game"] = platformMode ? "platformer" : pongMode ? "pong" : "debug";
+  if(platformMode){out["playerX"]=platformGame.sim.x;out["playerY"]=platformGame.sim.y;out["grounded"]=platformGame.sim.grounded;out["velocityX"]=platformGame.sim.vx;out["jumpSeq"]=platformGame.jumpSequence();}
   if (pongMode) { out["you"]=pong.you; out["cpu"]=pong.opponent; out["finished"]=pong.finished; out["paddleY"]=pong.player; out["ballX"]=pong.bx; out["ballY"]=pong.by; }
   out["heap"] = ESP.getFreeHeap(); out["x"] = x; out["y"] = y;
 }

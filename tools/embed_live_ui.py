@@ -6,6 +6,7 @@ except NameError:  # PlatformIO executes extra scripts without __file__.
     Import("env")
     root = Path(env.subst("$PROJECT_DIR"))
 html = (root / 'src/liveui.html').read_text()
+html = html.replace('/* PLATFORMER_CONTROLS */', (root / 'games/platformer/web_controls.js').read_text())
 assert ')LIVEHTML"' not in html
 generated = ('#pragma once\n#include <Arduino.h>\nstatic const char LIVE_UI[] PROGMEM = R"LIVEHTML(' + html + ')LIVEHTML";\n')
 

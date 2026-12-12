@@ -1,6 +1,6 @@
 # How GeekTV Play Lab works
 
-This document describes the code currently in this workspace and installed as **3.17.0-geektv-games6** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
+This document describes the code currently in this workspace and installed as **3.17.0-geektv-games7** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
 
 ## 1. The whole system
 
@@ -463,3 +463,20 @@ With no active game, `liveShowIdle()` draws only the centered IP address. This i
 Build measurements: application flash 502,675 / 1,044,464 bytes; static data RAM 36,232 / 81,920 bytes; installable .bin 506,832 bytes. Compared with live5, this saves 478,292 bytes of application flash and 11,952 bytes of static RAM. These are linker figures; runtime heap is measured separately after networking starts. The archived binary/checksum is in the workspace's `firmware/geektv-games6/` directory.
 
 Hardware verification for games6: device reconnected at the existing IP, non-secret Wi-Fi/auth/display configuration matched the pre-update baseline, startup was idle, configuration exposed no widget slices, Pong scoring/restart and Debug restoration passed, WebSocket ticket/reconnect/telemetry checks passed, and the OTA handler rejected an empty upload with HTTP 400. Idle free heap was 37,112 bytes (largest block 36,992 bytes) shortly after boot; connected clients and settings requests change these readings. The settings page was rendered in a browser and its display-save action was exercised.
+
+
+## 19. Star Walk platformer (games7)
+
+Select **Platformer** on `/play` to start the device-local Star Walk demo. Hold left/right and tap Jump. Keyboard left/right and Space/Up work too; touch users can hold a direction and jump with another finger. Restart demo returns to the start. The character always faces right and has a small walking animation. A following camera, parallax stars, distant ridges and patterned ground make scrolling visible. Raised platforms can be jumped through from below and landed on from above. This is a movement demo without enemies, gaps or lives.
+
+The module lives in `games/platformer/`: `Simulation.h` owns pure C++ physics, `Sprite.h` stores a 12×16 palette sprite in flash, `PlatformerGame.h` owns the lifecycle and rendering, and `web_controls.js` owns the browser controls. The normal pre-build HTML embedding script substitutes that JavaScript into the marker in `src/liveui.html`, then generates `src/liveui.h`. Edit the source HTML/JavaScript, not the generated header.
+
+The browser sends state snapshots such as `{"move":1,"jumpSeq":3}` through the existing WebSocket connection or HTTP comparison transport. Move is -1, 0 or 1. Each jump increments a 32-bit sequence; receiving the same sequence again does not jump again. Held controls are refreshed roughly every 100 ms through the existing latest-state, one-command-in-flight pump. Pointer capture and multiple pointer IDs support simultaneous direction/jump touches. Focus loss and visibility changes release held input; the device also expires horizontal input after 500 ms without refresh. Use one controller at a time.
+
+`WebPortal.cpp` validates both fields before applying a command, then dispatches them through `LiveDemo.cpp` to the platformer. The device owns position, velocity, gravity, collision detection and the camera. Walking targets 90 pixels/second with acceleration and friction; jumping starts at -300 pixels/second and gravity is 780 pixels/second squared. Short coyote time and jump buffering make edges and landings forgiving. Simulation uses at-most-8 ms substeps with catch-up bounded to 100 ms after a stall. World x is bounded at 0–2200.
+
+The renderer composes the 240×170 play region in four-row RGB565 bands, using a 1,920-byte static buffer instead of a full framebuffer. It streams those bands to the TFT through the new region variant of the existing blit API. The common host draws the title, local FPS and footer outside that region. When position, camera and animation are unchanged, the renderer skips the scene paint. Consequently, the common FPS metric counts render calls including skipped paints; it is not the rate of unique scenery frames. Scrolling requires repainting the full region and is substantially more expensive than Debug/Pong's small updates. Platformer schedules the next frame from its start time, so drawing does not incur an extra 33 ms sleep afterward.
+
+Telemetry adds `playerX`, `playerY`, `grounded`, `velocityX` and `jumpSeq` when `game` is `platformer`. The pure C++ simulation test covers movement, jumping, platform landings, friction, bounds and long-running stability. `games/platformer/test_device.py` checks the same control route on hardware, including input expiry, invalid input rejection and switching back to Pong/Debug. Browser checks verified that holding Right moves the player and Jump increments the device's sequence. Firmware build, Pong regression test, JavaScript syntax check and generated-header synchronization passed.
+
+Build measurements: application flash 509,395 / 1,044,464 bytes; static RAM 38,456 / 81,920 bytes. The archived firmware/checksum is in the workspace's `firmware/geektv-games7/` directory. Networking, settings and manual OTA are retained.

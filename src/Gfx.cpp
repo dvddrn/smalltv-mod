@@ -71,12 +71,13 @@ static Arduino_GFX*     gfx = nullptr;
 Arduino_GFX* gfxDev() { return gfx; }
 
 // Streamed full-window blit: see the comment in Gfx.h.
-void gfxBlitBegin() {
+void gfxBlitRegionBegin(int x, int y, int width, int height) {
   if (!gfx) return;
   Arduino_TFT* t = static_cast<Arduino_TFT*>(gfx);
   t->startWrite();
-  t->writeAddrWindow(0, 0, TFT_WIDTH, TFT_HEIGHT);
+  t->writeAddrWindow(x, y, width, height);
 }
+void gfxBlitBegin() { gfxBlitRegionBegin(0,0,TFT_WIDTH,TFT_HEIGHT); }
 void gfxBlitRow(uint16_t* row, uint32_t len) {
   if (!gfx) return;
   static_cast<Arduino_TFT*>(gfx)->writePixels(row, len);

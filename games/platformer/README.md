@@ -1,0 +1,24 @@
+# Star Walk platform demo
+
+A device-local platformer selected as **Platformer** on `/play`. Hold left/right and tap Jump; keyboard arrows plus Space/Up also work. The character faces right, with a two-frame walking animation, gravity, acceleration/friction, a scrolling camera, parallax stars, distant ridges and one-way raised platforms. There are no enemies, lives or gaps in this demo. Restart demo returns to the start.
+
+- `Simulation.h`: pure C++ rules; 90 px/s walking, 780 px/s² gravity, -300 px/s jump impulse, short coyote time/jump buffering. World x is bounded at 0–2200.
+- `Sprite.h`: small flash-resident palette sprite at 2x scale.
+- `PlatformerGame.h`: lifecycle, input expiry, simulation clock and striped RGB565 renderer. The 240×170 play area streams in four-row bands (1,920-byte static buffer), redrawing scenery without allocating a full framebuffer. Unchanged scenes are skipped. The shared FPS readout counts renderer calls, including skipped paints.
+- `web_controls.js`: touch/mouse/keyboard state, combined multi-touch controls, focus-loss release and jump sequence handling. Embedded into the `/play` page automatically by the build script.
+
+Control messages use `move: -1|0|1` and `jumpSeq: uint32`. A changed jump sequence queues a jump once; repeated heartbeat messages do not repeat it. The browser refreshes held state approximately every 100 ms. The device releases horizontal input after 500 ms without a refresh; friction then brings the character to rest. Use one controller at a time.
+
+The shared game host integrates this module and exposes player position, grounded state, horizontal velocity and jump sequence in telemetry. Debug and Pong remain available. No asset uploads or extra servers are required.
+
+## Tests
+
+From the firmware repository root:
+
+```sh
+c++ -std=c++11 -Wall -Wextra -pedantic games/platformer/test_simulation.cpp -o /tmp/platformer-test
+/tmp/platformer-test
+python3 games/platformer/test_device.py --host 192.168.0.27
+```
+
+The hardware test takes control of the device temporarily. Build with `pio run -e geektv_games`; normal OTA remains available. The scrolling demo schedules frames from their start time, so drawing time does not incur an additional 33 ms sleep as in the earlier demos. Simulation catch-up is bounded to 100 ms per render in at-most-8 ms steps.

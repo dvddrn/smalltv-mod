@@ -977,8 +977,10 @@ static const char* applyLiveCommand(JsonDocument& cmd, JsonDocument& reply) {
       (!cmd["text"].isNull() && !cmd["text"].is<const char*>()) ||
       (!cmd["active"].isNull() && !cmd["active"].is<bool>())) return "Invalid command fields";
   if ((!cmd["game"].isNull() && (!cmd["game"].is<const char*>() ||
-      (strcmp(cmd["game"], "debug") && strcmp(cmd["game"], "pong")))) ||
+      (strcmp(cmd["game"], "debug") && strcmp(cmd["game"], "pong") && strcmp(cmd["game"], "platformer")))) ||
       (!cmd["restart"].isNull() && !cmd["restart"].is<bool>())) return "Invalid game selection";
+  if ((!cmd["move"].isNull() && (!cmd["move"].is<int>() || cmd["move"].as<int>() < -1 || cmd["move"].as<int>() > 1)) ||
+      (!cmd["jumpSeq"].isNull() && !cmd["jumpSeq"].is<uint32_t>())) return "Invalid platformer input";
   const bool wasActive = liveActive();
   if (!cmd["active"].isNull()) liveSetEnabled(cmd["active"].as<bool>());
   if (liveActive()) {
@@ -986,6 +988,7 @@ static const char* applyLiveCommand(JsonDocument& cmd, JsonDocument& reply) {
     if (cmd["game"].is<const char*>()) liveSetGame(cmd["game"], cmd["restart"] | false);
     if (!cmd["x"].isNull() && !cmd["y"].isNull()) liveSetPosition(cmd["x"], cmd["y"]);
     if (cmd["text"].is<const char*>()) liveSetText(cmd["text"].as<const char*>());
+    if (!cmd["move"].isNull() || !cmd["jumpSeq"].isNull()) livePlatformInput(cmd["move"] | 0,cmd["jumpSeq"] | uint32_t(0));
     if (cmd["reset"].as<bool>()) liveResetStats();
     liveRender();
   } else if (wasActive) appInvalidate();
