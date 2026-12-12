@@ -12,3 +12,14 @@ generated = ('#pragma once\n#include <Arduino.h>\nstatic const char LIVE_UI[] PR
 output=root / 'src/liveui.h'
 if not output.exists() or output.read_text()!=generated:
     output.write_text(generated)
+
+# Games-only settings page: keep the upstream widget UI out of that image.
+import gzip
+settings = gzip.compress((root / 'src/gamesettings.html').read_bytes(), mtime=0)
+settings_header = ('#pragma once\n#include <Arduino.h>\n'
+                   'static const uint8_t GAME_SETTINGS_GZ[] PROGMEM = {' +
+                   ','.join(str(b) for b in settings) + '};\n'
+                   'static const size_t GAME_SETTINGS_GZ_LEN = sizeof(GAME_SETTINGS_GZ);\n')
+settings_output = root / 'src/gamesettings.h'
+if not settings_output.exists() or settings_output.read_text() != settings_header:
+    settings_output.write_text(settings_header)

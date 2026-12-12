@@ -174,6 +174,9 @@ static uint8_t  g_ldrCache   = DEFAULT_BRIGHTNESS;   // last LDR reading (2 s ca
 // cover. The result is in backlight steps (0..255) so the sun fade can move as
 // finely as the PWM allows.
 static uint8_t appEffectiveBrightness() {
+#ifdef GEEKTV_GAMES_ONLY
+  return brightnessSteps(g_settings.brightness);
+#else
   BrightnessInputs in = {};
   // A button wake press briefly lifts the screen to the manual level so a touch
   // reveals it even when night mode has dimmed or blanked the backlight.
@@ -195,6 +198,7 @@ static uint8_t appEffectiveBrightness() {
   }
 #endif
   return resolveBrightness(in);
+#endif
 }
 
 int appBacklightSteps() { return g_lastBr; }   // last level written, 0..255 (-1: none yet)
@@ -321,6 +325,7 @@ const char* appResetReason() { return g_resetReason.c_str(); }
 // Called by the web portal after settings are applied: re-init every mode and
 // force a fresh repaint so a mode/URL/symbol change takes effect immediately.
 void appInvalidate() {
+  liveInvalidate();
   for (size_t i = 0; i < kModeCount; i++) kModes[i]->invalidate(g_settings);
 }
 
@@ -431,7 +436,9 @@ void setup() {
   // device then comes up in safe mode, OTA-recoverable, instead of needing UART).
   // ...unless a WireGuard tunnel is configured, which needs the clock and only
   // exists on an ESP32 where the heap argument for the skip does not apply.
+#ifndef GEEKTV_GAMES_ONLY
   if (!g_safeMode || wgNeedsClock(g_settings)) clockReapply(g_settings);
+#endif
 
   // Optional WireGuard tunnel (ESP32 targets). Arms the state machine only;
   // the bring-up itself runs from loop(), so nothing here can delay the web
@@ -472,8 +479,12 @@ void setup() {
     gfxCrash(g_epcStr, g_addrStr, netIP().c_str());
   } else {
     // Show which network we joined and how to reach the web UI, long enough to read.
+#ifdef GEEKTV_GAMES_ONLY
+    liveShowIdle(netIP().c_str());
+#else
     gfxStaInfo(netSSID().c_str(), netIP().c_str(), g_settings.hostname.c_str());
     delay(3500);
+#endif
   }
 }
 
@@ -541,7 +552,9 @@ void loop() {
 
   // Night-mode state machine (NTP-trust gate), then apply the effective brightness
   // (night override / auto-brightness / manual level).
+#ifndef GEEKTV_GAMES_ONLY
   clockService(g_settings);
+#endif
   appApplyBrightness();
 
   // Transient session: saved mode stays unchanged; AP and crash recovery win.
@@ -562,6 +575,12 @@ void loop() {
 #endif
   // A picked theme that loaded and passed: save the pick.
   g_themeMode.applyAccepted(g_settings);
+#endif
+
+#ifdef GEEKTV_GAMES_ONLY
+  liveShowIdle(netIP().c_str());
+  delay(5);
+  return;
 #endif
 
   // On expiry the carousel dwell is credited back the time it was hidden, so it

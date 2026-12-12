@@ -16,7 +16,11 @@ extern bool appLiveAvailable();
 #endif
 #include <ArduinoJson.h>
 #include <LittleFS.h>
+#ifdef GEEKTV_GAMES_ONLY
+#include "gamesettings.h"
+#else
 #include "webui.h"
+#endif
 #include "StatusJson.h"
 #include "TlsGate.h"
 #include "Net.h"
@@ -292,7 +296,11 @@ static void handleRoot() {
   if (!requireAuth()) return;
   server.sendHeader("Cache-Control", "no-cache");
   server.sendHeader("Content-Encoding", "gzip");   // WEBUI_HTML_GZ is gzip'd (webui.h is generated)
+#ifdef GEEKTV_GAMES_ONLY
+  server.send_P(200, "text/html", (PGM_P)GAME_SETTINGS_GZ, GAME_SETTINGS_GZ_LEN);
+#else
   server.send_P(200, "text/html", (PGM_P)WEBUI_HTML_GZ, WEBUI_HTML_GZ_LEN);
+#endif
 }
 
 static void handleGetConfig() {
@@ -302,7 +310,22 @@ static void handleGetConfig() {
   appRelease();
   JsonDocument doc;
   JsonObject root = doc.to<JsonObject>();
+#ifdef GEEKTV_GAMES_ONLY
+  root["hostname"]=S->hostname;
+  JsonArray networks=root["wifi"].to<JsonArray>();
+  for (uint8_t i=0;i<S->wifiCount;++i) {
+    JsonObject n=networks.add<JsonObject>(); n["ssid"]=S->wifi[i].ssid;
+    n["passSet"]=S->wifi[i].pass.length()>0;
+  }
+  root["apSsid"]=S->apSsid; root["apPassSet"]=S->apPass.length()>0;
+  root["brightness"]=S->brightness; root["rotation"]=S->rotation;
+  root["backlightInverted"]=S->backlightInverted;
+  S->display.toJson(root["display"].to<JsonObject>());
+  S->auth.toJson(root["auth"].to<JsonObject>(),false);
+  root["gamesOnly"]=true;
+#else
   settingsToJson(*S, root, /*includeSecrets=*/false);
+#endif
   // Which features are compiled in (so a lean build hides the tabs it dropped).
   JsonObject feat = root["features"].to<JsonObject>();
   feat["ticker"] = (bool)WITH_TICKER;
@@ -420,6 +443,19 @@ __attribute__((noinline)) static void statusReadings(smalltv::PieceWriter<128>& 
 #endif
 static void handleStatus() {
   if (!requireAuth()) return;
+#ifdef GEEKTV_GAMES_ONLY
+  JsonDocument doc;
+  doc["fw"]="GeekTV Games"; doc["version"]=FW_VERSION_FULL;
+  doc["variant"]=FW_VARIANT; doc["gamesOnly"]=true; doc["githubUpdate"]=false;
+  doc["mode"]=netMode()==NET_AP ? "ap" : "sta";
+  doc["connected"]=netConnected(); doc["ip"]=netIP(); doc["ssid"]=netSSID();
+  doc["rssi"]=netRSSI(); doc["heap"]=ESP.getFreeHeap();
+  doc["maxblk"]=platformMaxFreeBlock(); doc["contstk"]=platformFreeContStack();
+  doc["uptime"]=millis()/1000; doc["reset"]=appResetReason(); doc["bl"]=appBacklightSteps();
+  doc["wifiFail"]=netFailReason(); doc["wifiDrop"]=netDropText();
+  doc["gameActive"]=liveActive();
+  sendJson(doc);
+#else
   const String ssid = netSSID(), ip = netIP();
   const String clockText = clockTimeStr();
   smalltv::StatusData d;
@@ -551,6 +587,7 @@ static void handleStatus() {
   if (smalltv::endReply(out, sink) && !server.requestIsHttp10()) server.sendContent("", 0);
   // The lows a crash records are not reset here: they cover the time since
   // boot or since the last crash clear, however often the status is read.
+#endif
 }
 
 // Fingerprint of everything network-identity related: the WiFi list and the
@@ -621,7 +658,9 @@ static void handlePostConfig() {
   }
 
   // Live apply (no reboot needed for these)
+#ifndef GEEKTV_GAMES_ONLY
   clockReapply(*S);         // re-arm SNTP iff the timezone changed
+#endif
   appApplyBrightness();     // apply effective brightness (respects night/auto/manual)
   gfxApplyColors(*S);       // rotation, panel colour order/inversion, channel gain
   appInvalidate();          // re-init every mode + repaint (covers mode/URL/symbol changes)
@@ -1096,6 +1135,9 @@ static void handleUpdateUpload() {
     return;
   }
   if (up.status == UPLOAD_FILE_START) {
+#ifdef GEEKTV_GAMES_ONLY
+    liveSetEnabled(false);
+#endif
 #if defined(SMALLTV_FAMILY_ESP8266)
     WiFiUDP::stopAll();   // free UDP sockets so the OTA has max contiguous flash/heap
     g_updateRefused = false;
@@ -1192,8 +1234,10 @@ void webPortalBegin(Settings& settings) {
   server.on("/api/import", HTTP_POST, handleImport);
   server.on("/api/checkupdate", HTTP_GET, handleCheckUpdate);
   server.on("/api/selfupdate", HTTP_POST, handleSelfUpdate);
+#if WITH_USAGE
   server.on("/api/usage", HTTP_POST, handleUsagePush);   // daemon pushes usage here
   server.on("/api/activity", HTTP_POST, handleActivity); // Claude Code hooks
+#endif
 #if WITH_HA
   server.on("/api/ha/clear", HTTP_POST, handleHaClear);  // purge HA screens (device + broker retained)
 #endif

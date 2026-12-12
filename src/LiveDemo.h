@@ -9,3 +9,6 @@ void liveRender();
 void liveService();
 void liveResetStats();
 void liveStats(JsonObject out);
+
+void liveInvalidate();
+void liveShowIdle(const char* ip);

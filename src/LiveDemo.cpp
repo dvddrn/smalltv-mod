@@ -4,7 +4,7 @@
 #include <Arduino_GFX_Library.h>
 
 namespace {
-bool enabled = false, dirty = true;
+bool enabled = false, dirty = true, idleDirty = true;
 int x = 120, y = 140, oldX = -1, oldY = -1, oldBall = -1;
 uint32_t nextFrame = 0, started = 0, frames = 0, maxDraw = 0, lastDraw = 0;
 uint64_t totalDraw = 0;
@@ -32,6 +32,7 @@ void liveResetStats() {
 void liveSetEnabled(bool value) {
   if (value && !enabled) { dirty = true; oldX = oldY = oldBall = -1; nextFrame = 0; liveResetStats(); }
   if (value && !enabled) physicsAt=millis();
+  if (enabled && !value) idleDirty=true;
   enabled = value;
 }
 void liveSetPosition(int nx, int ny) { x = constrain(nx, 16, 224); y = constrain(ny, 65, 204); pong.target(y); }
@@ -116,4 +117,14 @@ void liveStats(JsonObject out) {
   out["game"] = pongMode ? "pong" : "debug";
   if (pongMode) { out["you"]=pong.you; out["cpu"]=pong.opponent; out["finished"]=pong.finished; out["paddleY"]=pong.player; out["ballX"]=pong.bx; out["ballY"]=pong.by; }
   out["heap"] = ESP.getFreeHeap(); out["x"] = x; out["y"] = y;
+}
+
+void liveInvalidate() { dirty=true; idleDirty=true; fpsDirty=true; }
+void liveShowIdle(const char* ip) {
+  static char lastIP[16] = "";
+  if (!idleDirty && strcmp(lastIP,ip)==0) return;
+  strlcpy(lastIP,ip,sizeof(lastIP)); idleDirty=false;
+  gfxDev()->fillScreen(C_BLACK);
+  const uint8_t size=gfxFitSize(ip,TFT_WIDTH-16,2);
+  gfxDrawCentered(ip,(TFT_HEIGHT-GFX_FONT_H*size)/2,size,C_WHITE);
 }

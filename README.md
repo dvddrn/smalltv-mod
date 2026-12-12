@@ -1,3 +1,11 @@
+# GeekTV Games fork
+
+The default `geektv_games` target builds one games-only firmware containing Debug and Pong, Wi-Fi setup, WebSocket/HTTP controls, a small settings page, diagnostics and manual OTA. Build with `pio run -e geektv_games`. The original widget targets remain available for reference/rollback; widgets and their assets are excluded from the games-only image.
+
+Open the device's `/play` page for games and `/` for settings. Read [how_it_works.md](how_it_works.md) for implementation details. The current build is `3.17.0-geektv-games6`: application flash 502,675 bytes; static RAM 36,232 bytes. Existing Wi-Fi/authentication settings are retained. The idle screen shows the IP address.
+
+---
+
 <p align="center">
   <img src="docs/src/assets/logo.svg" alt="smalltv-mod" width="96" />
 </p>

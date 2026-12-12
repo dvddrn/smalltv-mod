@@ -1,6 +1,6 @@
 # How GeekTV Play Lab works
 
-This document describes the code currently in this workspace and installed as **3.17.0-geektv-live5** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
+This document describes the code currently in this workspace and installed as **3.17.0-geektv-games6** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
 
 ## 1. The whole system
 
@@ -446,3 +446,20 @@ c++ -std=c++11 -Wall -Wextra -pedantic tests/pong/test_pong.cpp -o /tmp/geektv-p
 ### Automatic page embedding
 
 `tools/embed_live_ui.py` now runs as a PlatformIO pre-build script inherited by the firmware build targets. It supports both direct Python execution and PlatformIO's SCons environment. It writes `src/liveui.h` only when content differs, avoiding needless recompiles. Editing `src/liveui.html` and running `pio run -e geektv_live` is sufficient; the earlier manual embedding commands remain valid but are optional. The generated header remains tracked for review.
+
+
+## 18. Games-only firmware (games6)
+
+The default PlatformIO target is now `geektv_games`: one firmware containing all current games (Debug and Pong). Build it with `pio run -e geektv_games`, or simply `pio run`. The older `geektv_live` target remains available to reproduce the full widget build; it is no longer the default.
+
+The games-only target sets WITH_TICKER, WITH_USAGE, WITH_RADAR, WITH_RAIN, WITH_HA, WITH_THEME and WITH_NOTIFY to zero and excludes `src/features/` and `MqttClient.cpp` from compilation. It declares only ArduinoJson, Arduino_GFX and WebSockets as external libraries. Widget graphics/assets and MQTT are not part of this firmware. Existing upstream source remains in the repository for history/rollback, not in this image.
+
+A small `src/gamesettings.html` replaces the widget web UI on `/`. The page supports Wi-Fi configuration/scanning, brightness/rotation, web password settings, device diagnostics, reboot and manual firmware upload. The pre-build script gzip-embeds it into `gamesettings.h`. `/play` still serves the shared Debug/Pong controller, and the existing authentication/request guards cover both pages and all control/update routes.
+
+The configuration API exposes core settings only. Saved settings retain the existing serialization schema, including dormant widget configuration, so Wi-Fi/authentication and supported rollback remain compatible. This is intentionally a storage-compatibility choice; dormant settings do not enable widget code. Night schedules, sunrise dimming and automatic brightness are not serviced: games-only uses the configured manual brightness. Display colour correction and rotation still apply.
+
+With no active game, `liveShowIdle()` draws only the centered IP address. This is independent of the removed ticker. Exiting a game or invalidating display settings redraws it. AP setup and crash recovery screens still take priority. Beginning an OTA upload stops active gameplay before the write-buffer check. No upstream self-update is enabled.
+
+Build measurements: application flash 502,675 / 1,044,464 bytes; static data RAM 36,232 / 81,920 bytes; installable .bin 506,832 bytes. Compared with live5, this saves 478,292 bytes of application flash and 11,952 bytes of static RAM. These are linker figures; runtime heap is measured separately after networking starts. The archived binary/checksum is in the workspace's `firmware/geektv-games6/` directory.
+
+Hardware verification for games6: device reconnected at the existing IP, non-secret Wi-Fi/auth/display configuration matched the pre-update baseline, startup was idle, configuration exposed no widget slices, Pong scoring/restart and Debug restoration passed, WebSocket ticket/reconnect/telemetry checks passed, and the OTA handler rejected an empty upload with HTTP 400. Idle free heap was 37,112 bytes (largest block 36,992 bytes) shortly after boot; connected clients and settings requests change these readings. The settings page was rendered in a browser and its display-save action was exercised.
