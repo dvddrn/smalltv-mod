@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101d32">
+  <title>Star Walk · GeekTV</title>
+  <style>
+    :root { color-scheme: dark; font: 16px system-ui, sans-serif; color: #eff7eb; background: #101d32; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #fff4bd; outline-offset: 4px; }
+    main { height: 100svh; height: 100dvh; min-height: 360px; max-width: 900px; margin: auto; display: flex; flex-direction: column; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); gap: 12px; }
+    header { display: flex; align-items: center; justify-content: space-between; }
+    .brand { font-size: .8rem; font-weight: 750; letter-spacing: .16em; color: #b6c6d6; }
+    #settings-open { width: 48px; height: 48px; border: 1px solid #526178; border-radius: 50%; background: #21314a; font-size: 1.65rem; }
+    .welcome { flex: 1; min-height: 0; display: grid; align-content: center; text-align: center; position: relative; }
+    .stars { color: #f7d888; font-size: 1.3rem; letter-spacing: 1.4rem; margin-left: 1.4rem; }
+    h1 { font-size: clamp(2rem, 8vw, 3.5rem); letter-spacing: -.05em; margin: 12px 0 6px; }
+    #status { color: #bbcbd9; font-size: .95rem; margin: 0; min-height: 2.5em; }
+    .controls { flex: none; display: grid; gap: 12px; }
+    .forward { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; height: 33svh; height: 33dvh; }
+    [data-platform] { border: 2px solid #78987c; border-radius: 24px; background: #344f3c; box-shadow: inset 0 -7px #0003; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; display: grid; place-items: center; }
+    [data-platform="left"] { height: 16.5svh; height: 16.5dvh; background: #283b50; border-color: #61758e; }
+    [data-platform="jump"] { background: #95612c; border-color: #ce9c54; }
+    [data-platform][aria-pressed="true"] { background: #b7e5a5; color: #172f29; box-shadow: inset 0 4px #0002; }
+    [data-platform]:disabled { opacity: .4; cursor: wait; }
+    .arrow { width: clamp(44px, 13vw, 80px); height: 65%; max-height: 84px; pointer-events: none; }
+    dialog { width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 40px); overflow: auto; border: 1px solid #60748a; border-radius: 24px; padding: 24px; background: #1b2c42; color: #eff7eb; }
+    dialog::backdrop { background: #050e20b8; }
+    .settings-heading { display: flex; align-items: center; justify-content: space-between; }
+    h2 { margin: 0; font-size: 1.4rem; }
+    dialog button, dialog a { display: block; width: 100%; padding: 14px; border-radius: 12px; border: 1px solid #627b85; background: #304958; color: #eff7eb; text-decoration: none; text-align: center; margin-top: 12px; }
+    #settings-close { width: 44px; margin: 0; padding: 8px; font-size: 1.5rem; }
+    label { display: flex; align-items: center; gap: 12px; margin: 22px 0; }
+    input { width: 22px; height: 22px; accent-color: #b7e5a5; }
+    .detail { color: #bdcbd6; line-height: 1.5; font-size: .85rem; }
+    @media (max-height: 500px) { main { gap: 8px; padding-top: 8px; } .stars { display: none; } h1 { font-size: 1.5rem; margin: 0; } #settings-open { height: 40px; width: 40px; } .controls, .forward { gap: 8px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header><span class="brand">GEEKTV</span><button id="settings-open" aria-label="Settings" aria-haspopup="dialog">⚙</button></header>
+    <section class="welcome" aria-label="Star Walk">
+      <div class="stars" aria-hidden="true">✦ · ✧</div>
+      <h1>Star Walk</h1>
+      <p id="status" role="status" aria-live="polite">Connecting to your screen…</p>
+    </section>
+    <section class="controls" aria-label="Game controls">
+      <button data-platform="left" aria-label="Move left" aria-pressed="false" disabled><svg class="arrow" viewBox="0 0 64 64" aria-hidden="true"><path fill="currentColor" d="M4 32 29 7v15h31v20H29v15z"/></svg></button>
+      <div class="forward">
+        <button data-platform="right" aria-label="Move right" aria-pressed="false" disabled><svg class="arrow" viewBox="0 0 64 64" aria-hidden="true"><path fill="currentColor" d="m60 32-25-25v15H4v20h31v15z"/></svg></button>
+        <button data-platform="jump" aria-label="Jump" aria-pressed="false" disabled><svg class="arrow" viewBox="0 0 64 64" aria-hidden="true"><path fill="currentColor" d="M32 4 7 29h15v31h20V29h15z"/></svg></button>
+      </div>
+    </section>
+  </main>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <div class="settings-heading"><h2 id="settings-title">Settings</h2><button id="settings-close" aria-label="Close settings">×</button></div>
+    <p class="detail">Hold → to walk. Tap ↑ to jump while moving. Use ← to head back. Keyboard arrows and Space work too.</p>
+    <button id="restart">Restart game</button>
+    <button id="platform-release">Release controls</button>
+    <label><input id="debug-ui" type="checkbox">Debug UI on the screen</label>
+    <p class="detail" id="connection">Connecting…</p>
+    <a href="/">Device settings</a>
+    <a href="/lab">Play Lab</a>
+  </dialog>
+  <script>
+/* PLATFORMER_CONTROLLER */
+/* PLATFORMER_CONTROLS */
+connect();
+  </script>
+</body>
+</html>

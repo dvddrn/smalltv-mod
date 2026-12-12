@@ -61,7 +61,7 @@ python3 tools/format_cpp.py --check --whole-file games/platformer/PlatformerGame
 
 `.clang-format-ignore` is respected by both the wrapper and the official tools. It excludes:
 
-- Generated `src/liveui.h`, `src/gamesettings.h` and `src/webui.h`. Edit their HTML sources and regenerate them instead.
+- Generated `src/liveui.h`, `src/gamesettings.h`, `src/platformerui.h` and `src/webui.h`. Edit their HTML sources and regenerate them instead.
 - Vendored libraries, reference sources, build output and tool environments.
 
 Symlinks and paths outside this repository are not formatted. Untouched files are not included in changed-line runs. Avoid a manual repository-wide `clang-format -i` invocation.

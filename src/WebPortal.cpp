@@ -1,6 +1,7 @@
 #include "WebPortal.h"
 #include "LiveDemo.h"
 #include "liveui.h"
+#include "platformerui.h"
 #ifdef GEEKTV_WEBSOCKETS
 #include <WebSocketsServer.h>
 #endif
@@ -979,6 +980,14 @@ static void handleLivePage() {
   server.sendHeader("Cache-Control", "no-store");
   server.send_P(200, "text/html", LIVE_UI);
 }
+static void handlePlatformerPage() {
+  if (!requireAuth())
+    return;
+  server.sendHeader("Cache-Control", "no-store");
+  server.sendHeader("Content-Encoding", "gzip");
+  server.send_P(200, "text/html", reinterpret_cast<const char*>(PLATFORMER_UI_GZ),
+                PLATFORMER_UI_GZ_LEN);
+}
 static void handleLiveStatus() {
   if (!requireAuth())
     return;
@@ -1299,7 +1308,8 @@ void webPortalBegin(Settings& settings) {
   themeWebBegin(server, settings, requireAuth, guardAllowed, loginOk, uploadInProgress);
 #endif
   server.on("/", HTTP_GET, handleRoot);
-  server.on("/play", HTTP_GET, handleLivePage);
+  server.on("/play", HTTP_GET, handlePlatformerPage);
+  server.on("/lab", HTTP_GET, handleLivePage);
 #ifdef GEEKTV_WEBSOCKETS
   server.on("/api/live-ticket", HTTP_POST, handleLiveTicket);
   wsPassword = S->auth.pass;

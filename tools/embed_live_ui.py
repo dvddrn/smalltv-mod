@@ -24,3 +24,16 @@ settings_header = ('#pragma once\n#include <Arduino.h>\n'
 settings_output = root / 'src/gamesettings.h'
 if not settings_output.exists() or settings_output.read_text() != settings_header:
     settings_output.write_text(settings_header)
+
+# Dedicated, family-facing platformer controller; share the tested input module.
+controller = (root / 'games/platformer/controller.html').read_text()
+controller = controller.replace('/* PLATFORMER_CONTROLLER */', (root / 'games/platformer/controller.js').read_text())
+controller = controller.replace('/* PLATFORMER_CONTROLS */', (root / 'games/platformer/web_controls.js').read_text())
+controller_gz = gzip.compress(controller.encode(), mtime=0)
+controller_header = ('#pragma once\n#include <Arduino.h>\n'
+                     'static const uint8_t PLATFORMER_UI_GZ[] PROGMEM = {' +
+                     ','.join(str(b) for b in controller_gz) + '};\n'
+                     'static const size_t PLATFORMER_UI_GZ_LEN = sizeof(PLATFORMER_UI_GZ);\n')
+controller_output = root / 'src/platformerui.h'
+if not controller_output.exists() or controller_output.read_text() != controller_header:
+    controller_output.write_text(controller_header)

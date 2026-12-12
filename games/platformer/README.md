@@ -1,11 +1,11 @@
 # Star Walk platform demo
 
-A device-local platformer selected as **Platformer** on `/play`. Hold left/right and tap Jump; keyboard arrows plus Space/Up also work. The character faces right, with a two-frame walking animation, gravity, acceleration/friction, a scrolling camera, parallax stars, distant ridges and one-way raised platforms. There are no enemies, lives or gaps in this demo. Restart demo returns to the start.
+A device-local platformer with its own family-facing controller on `/play`. The development selector remains on `/lab`. Hold left/right and tap Jump; keyboard arrows plus Space/Up also work. The character faces right, with a two-frame walking animation, gravity, acceleration/friction, a scrolling camera, parallax stars, distant ridges and one-way raised platforms. There are no enemies, lives or gaps in this demo. Restart demo returns to the start.
 
 - `Simulation.h`: pure C++ rules; 90 px/s walking, 780 px/s² gravity, -300 px/s jump impulse, short coyote time/jump buffering. World x is bounded at 0–2200.
 - `Sprite.h`: small flash-resident palette sprite at 2x scale.
 - `PlatformerGame.h`: lifecycle, input expiry, simulation clock and striped RGB565 renderer. The full 240×240 play area streams in four-row bands (1,920-byte static buffer), redrawing scenery without allocating a full framebuffer. Unchanged scenes are skipped. The shared FPS readout counts actual scene paints over roughly the last second, including 0 when stationary.
-- `web_controls.js`: touch/mouse/keyboard state, combined multi-touch controls, focus-loss release and jump sequence handling. Embedded into the `/play` page automatically by the build script.
+- `web_controls.js`: touch/mouse/keyboard state, combined multi-touch controls, focus-loss release and jump sequence handling. Shared by the dedicated controller and Play Lab, embedded automatically by the build script.
 
 Control messages use `move: -1|0|1` and `jumpSeq: uint32`. A changed jump sequence queues a jump once; repeated heartbeat messages do not repeat it. The browser sends changes immediately through its 50 ms pump and refreshes held horizontal directions approximately every 100 ms. Idle viewers stay silent; releasing a direction sends one neutral update. This prevents a second open page from cancelling the active controller. The device releases horizontal input after 500 ms without a refresh; friction then brings the character to rest. Use one active controller at a time; other idle pages can remain open. After updating from games8 or earlier, reload all `/play` pages so they stop running the old neutral-heartbeat loop.
 
@@ -19,6 +19,7 @@ From the firmware repository root:
 c++ -std=c++11 -Wall -Wextra -pedantic games/platformer/test_simulation.cpp -o /tmp/platformer-test
 /tmp/platformer-test
 node games/platformer/test_controls.mjs
+node games/platformer/test_controller.mjs
 python3 games/platformer/test_device.py --host 192.168.0.27
 python3 games/platformer/benchmark_device.py --host 192.168.0.27 --output /tmp/platformer-benchmark.json
 ```
@@ -50,3 +51,11 @@ python3 tests/live/test_debug_ui.py --host 192.168.0.27
 ```
 
 The hardware check takes over the game and leaves Debug UI enabled.
+
+## Family controller (games15)
+
+`/play` serves `controller.html` with `controller.js` and the shared `web_controls.js` embedded and gzip-compressed into `src/platformerui.h` by `tools/embed_live_ui.py`. Do not edit the generated header. `/lab` retains the old Debug/Pong/Platformer development page.
+
+The bottom third holds Right on the left and Jump on the right, with a full-width Left button at half that height above. All other actions live in the top-right settings dialog: restart, release controls, Debug UI, connection information and links to device settings / Play Lab. The layout uses dynamic viewport units and safe-area insets for phones; controls suppress selection and long-press callouts.
+
+The page authenticates a WebSocket using the existing HTTP ticket endpoint. It reads current state before enabling controls, selects/starts Platformer if necessary, and otherwise resumes without resetting position or jump sequence. It sends at most one command at a time using the existing 50 ms pump / 100 ms held-direction refresh. An idle open page sends no movement commands. Connection loss disables controls and clears local holds, then retries automatically; the existing device input lease stops stale movement. Opening Settings also releases held input. The controller does not need the Mac or a separate web server.

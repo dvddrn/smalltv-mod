@@ -1,5 +1,6 @@
 # Generated assets: edit their source and regenerate instead.
 src/liveui.h
+src/platformerui.h
 src/gamesettings.h
 src/webui.h
 # Dependencies, reference material and build/tool environments.
