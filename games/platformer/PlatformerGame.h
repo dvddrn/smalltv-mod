@@ -43,17 +43,17 @@ class Game {
     uint32_t t=micros();
     // Correct each palette colour once, not once for every pixel.
     const uint16_t sky=gfxTint(0x0843),ridge=gfxTint(0x10e7),grass=gfxTint(0x76a8);
-    const uint16_t dirt0=gfxTint(0x31a7),dirt1=gfxTint(0x39c8),star=gfxTint(0x6bb2);
+    const uint16_t dirt0=gfxTint(0x6243),dirt1=gfxTint(0x51c2),star=gfxTint(0x6bb2);
     uint16_t palette[128]={};
     for(char c : {'H','S','E','B','D','K'})palette[int(c)]=gfxTint(colour(c));
     // The ridge depends on x/camera, never on the row. Previously its divisions
-    // were repeated 170 times per column, even in the flat sky and ground.
+    // were repeated for every row in the column, even in the flat sky and ground.
     uint8_t ridgeTop[240];
     for(int sx=0;sx<240;++sx)ridgeTop[sx]=190-abs(((sx+camera/2)%96)-48)/3;
     terrainUs+=micros()-t;
-    t=micros();gfxBlitRegionBegin(0,50,240,170);transferUs+=micros()-t;
-    for(int top=50;top<220;top+=4){
-      int rows=(220-top<4)?220-top:4;
+    t=micros();gfxBlitRegionBegin(0,0,240,240);transferUs+=micros()-t;
+    for(int top=0;top<240;top+=4){
+      int rows=4;
       for(int r=0;r<rows;++r){
         int sy=top+r;uint16_t* row=band+r*240;
         t=micros();
@@ -70,7 +70,7 @@ class Game {
         terrainUs+=micros()-t;t=micros();
         // Composite sparse objects onto the row, rather than testing all objects per pixel.
         for(int cell=camera/4/24;cell<=(239+camera/4)/24;++cell){
-          int starX=cell*24+((cell*17+7)%21)-camera/4,starY=61+((cell*37+19)%99);
+          int starX=cell*24+((cell*17+7)%21)-camera/4,starY=11+((cell*37+19)%149);
           if(abs(sy-starY)<=1)for(int dx=-1;dx<=1;++dx)
             if((dx==0||sy==starY)&&starX+dx>=0&&starX+dx<240)row[starX+dx]=star;
         }

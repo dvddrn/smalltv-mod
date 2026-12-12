@@ -1,6 +1,6 @@
 # How GeekTV Play Lab works
 
-This document describes the code currently in this workspace and installed as **3.17.0-geektv-games12** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
+This document describes the code currently in this workspace and installed as **3.17.0-geektv-games13** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
 
 ## 1. The whole system
 
@@ -542,3 +542,14 @@ The control tests cover non-primary Right re-press/release, non-primary Left ove
 Games11 hardware verification passed for movement, jumping, input expiry and game switching. Actual browser input moved x≈48 → 222 with Right and back to x≈119 with Left. Activating Release controls kept the current game/position, and diagnostics reported `controls: games11`, `held: []`, `requestedMove: 0`, `receivedMove: 0`. The synthetic stale non-primary re-press test failed against games10 before the fix and passed afterward.
 
 Games12 disables text selection and long-press callouts across the `/play` control surface using both standard and WebKit CSS. Delegated `selectstart`/`contextmenu` handlers suppress selection menus outside editable form fields and the copyable input diagnostics. The caption field and diagnostic text retain normal editing/copying. Reload the page after updating to load these rules.
+
+
+## 24. Full-screen platformer (games13)
+
+Platformer now owns the full 240×240 TFT. `LiveDemo.cpp` no longer draws its title or bottom control legend, and skips the local FPS/target overlay while Platformer is active. The common FPS window, draw-time counters, scene-paint counters, profiling and network telemetry continue to run. Debug/Pong retain their existing layouts and FPS overlay. The phone `/play` metrics remain available.
+
+`PlatformerGame.h` streams all rows 0–239 using the same four-row, 1,920-byte strip buffer. The star distribution extends into the former header. Ground contact remains at y=208, so physics and platform collision heights are unchanged; grass and warm brown checkerboard dirt continue to the bottom edge, replacing the former black instruction bar. Platform undersides use the same earth colour. The full-screen renderer overwrites the panel on entry, so the shared host skips its redundant initial black clear in Platformer.
+
+A frame produced by the actual renderer was inspected using a host graphics shim; it covers all 57,600 pixels and shows no title/FPS/legend. The full-frame transfer is 115,200 RGB565 bytes, about 41% more pixels than the previous 240×170 scene, so moving scenes cost more display-transfer time. No full framebuffer is allocated. The archived firmware/checksum is `firmware/geektv-games13/` in the workspace.
+
+Hardware verification for games13 passed movement, jumping, grounded state, input expiry, input validation and switching Debug/Pong/Platformer. A five-second continuous-scrolling sample after warm-up measured 16.74 scenery FPS, with ~9.19 ms terrain generation, ~2.56 ms object overlays, ~38.39 ms display transfer and ~3.80 ms explicit yields per paint. FPS, recent FPS, paint count/rate and draw-time fields remained populated without an on-device overlay. Raw results are archived beside the games13 binary as `benchmark.json`.

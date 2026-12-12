@@ -60,10 +60,8 @@ void liveRender() {
     if (pong.you!=oldYou || pong.opponent!=oldOpponent) dirty=true;
   }
   if (dirty) {
-    g->fillScreen(C_BLACK);
+    if(!platformMode)g->fillScreen(C_BLACK);
     if(platformMode) {
-      gfxDrawCentered("STAR WALK",10,2,C_WHITE);
-      gfxDrawCentered("LEFT / RIGHT / JUMP",225,1,C_GRAY);
       platformGame.invalidate();
     } else if (pongMode) {
       char score[32]; snprintf(score,sizeof(score),"YOU %u : %u CPU",pong.you,pong.opponent);
@@ -86,12 +84,15 @@ void liveRender() {
     fpsWindowStart = now; fpsWindowFrames = 0; fpsDirty = true;
   }
   if (fpsDirty) {
-    char label[40];
-    const float displayFps=platformMode?platformGame.sceneFps():recentFps;
-    if (platformMode || displayFps > 0) snprintf(label, sizeof(label), "%.1f FPS / 30 target", double(displayFps));
-    else snprintf(label, sizeof(label), "FPS measuring... / 30 target");
-    g->fillRect(0, 32, 240, 16, C_BLACK);
-    gfxDrawCentered(label, 34, 1, C_GRAY);
+    // Platformer owns the full panel. Keep all rate calculations and telemetry,
+    // but draw the local overlay only for Debug/Pong.
+    if (!platformMode) {
+      char label[40];
+      if (recentFps > 0) snprintf(label, sizeof(label), "%.1f FPS / 30 target", double(recentFps));
+      else snprintf(label, sizeof(label), "FPS measuring... / 30 target");
+      g->fillRect(0, 32, 240, 16, C_BLACK);
+      gfxDrawCentered(label, 34, 1, C_GRAY);
+    }
     fpsDirty = false;
   }
   if(platformMode) { platformGame.draw(); } else if (pongMode) {
