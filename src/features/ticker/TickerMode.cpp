@@ -331,7 +331,12 @@ void TickerMode::render(const Settings& s) {
   if (n == 0) {
     const char* why = stocksProblem();   // in use but no price block: "ticker: no memory"
     if (why) gfxMessage("No memory", why, C_YELLOW);
-    else     gfxMessage("No tickers", netIP().c_str(), C_YELLOW);
+    else {
+      const String ip = netIP();
+      const uint8_t size = gfxFitSize(ip.c_str(), TFT_WIDTH - 16, 2);
+      gfxDev()->fillScreen(C_BLACK);
+      gfxDrawCentered(ip.c_str(), (TFT_HEIGHT - GFX_FONT_H * size) / 2, size, C_WHITE);
+    }
     return;
   }
   // Only complain about a missing webhook URL if every ticker depends on it.
