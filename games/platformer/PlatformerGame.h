@@ -98,16 +98,18 @@ public:
     static uint16_t band[240 * 4];
     uint32_t t = micros();
     // Correct each palette colour once, not once for every pixel.
-    const uint16_t sky = gfxTint(0x0843), ridge = gfxTint(0x10e7), grass = gfxTint(0x76a8);
-    const uint16_t dirt0 = gfxTint(0x6243), dirt1 = gfxTint(0x51c2), star = gfxTint(0x6bb2);
+    const uint16_t sky = gfxTint(SKY), ridge = gfxTint(HILL), grass = gfxTint(GRASS);
+    const uint16_t dirt0 = gfxTint(EARTH), dirt1 = gfxTint(EARTH_SHADE);
+    const uint16_t cloud = gfxTint(CLOUD), sun = gfxTint(SUN);
     uint16_t palette[128] = {};
-    for (char c : {'H', 'S', 'E', 'B', 'D', 'K'})
+    for (char c : {'P', 'N', 'C', 'M', 'W', 'E', 'R', 'K'})
       palette[int(c)] = gfxTint(colour(c));
-    // The ridge depends on x/camera, never on the row. Previously its divisions
-    // were repeated for every row in the column, even in the flat sky and ground.
+    // Smooth distant hills move at half the world's speed. Compute once per column.
     uint8_t ridgeTop[240];
-    for (int sx = 0; sx < 240; ++sx)
-      ridgeTop[sx] = 190 - abs(((sx + camera / 2) % 96) - 48) / 3;
+    for (int sx = 0; sx < 240; ++sx) {
+      const int distance = ((sx + camera / 2) % 192) - 96;
+      ridgeTop[sx] = 146 + distance * distance / 210;
+    }
     terrainTime += micros() - t;
     t = micros();
     gfxBlitRegionBegin(left, firstRow, width, lastRow - firstRow);
@@ -118,7 +120,7 @@ public:
         int sy = top + r;
         uint16_t* row = band + r * width;
         t = micros();
-        if (sy < 174)
+        if (sy < 146)
           std::fill_n(row, width, sky);
         else if (sy < 190) {
           for (int sx = left; sx < left + width; ++sx)
@@ -141,13 +143,28 @@ public:
         terrainTime += micros() - t;
         t = micros();
         // Composite sparse objects onto the row, rather than testing all objects per pixel.
-        for (int cell = camera / 4 / 24; cell <= (239 + camera / 4) / 24; ++cell) {
-          int starX = cell * 24 + ((cell * 17 + 7) % 21) - camera / 4,
-              starY = 11 + ((cell * 37 + 19) % 149);
-          if (abs(sy - starY) <= 1)
-            for (int dx = -1; dx <= 1; ++dx)
-              if ((dx == 0 || sy == starY) && starX + dx >= left && starX + dx < left + width)
-                row[starX + dx - left] = star;
+        // A sunny daytime sky with gently parallaxing, three-lobed clouds.
+        // Fill spans into the same stripe buffer; no extra framebuffer or assets.
+        auto span = [&](int x, int length, uint16_t color) {
+          const int begin = std::max(x, left), end = std::min(x + length, left + width);
+          if (end > begin)
+            std::fill_n(row + begin - left, end - begin, color);
+        };
+        const int sunY = sy - 30;
+        if (abs(sunY) <= 14) {
+          const int radius = int(sqrtf(float(14 * 14 - sunY * sunY)));
+          span(202 - radius, radius * 2 + 1, sun);
+        }
+        for (int cell = camera / 4 / 112; cell <= (camera / 4 + 239) / 112; ++cell) {
+          const int cloudX = cell * 112 + 24 - camera / 4;
+          const int cloudY = 48 + (cell % 3) * 23;
+          for (int lobe = 0; lobe < 3; ++lobe) {
+            const int dy = sy - cloudY + (lobe == 1 ? 5 : 0);
+            if (abs(dy) <= 9) {
+              const int radius = int(sqrtf(float(81 - dy * dy)));
+              span(cloudX + lobe * 11 - radius, radius * 2 + 1, cloud);
+            }
+          }
         }
         for (const auto& p : platforms)
           if (sy >= p.y && sy < p.y + 7) {
@@ -216,6 +233,15 @@ public:
   }
 
 private:
+  // RGB565 palette: blue sky, white clouds and cheerful green hills.
+  static constexpr uint16_t SKY = 0x55dc;
+  static constexpr uint16_t HILL = 0x7e2d;
+  static constexpr uint16_t GRASS = 0x96ad;
+  static constexpr uint16_t EARTH = 0xa3a9;
+  static constexpr uint16_t EARTH_SHADE = 0x9327;
+  static constexpr uint16_t CLOUD = 0xffff;
+  static constexpr uint16_t SUN = 0xffb3;
+
   int move = 0, previousX = -1, previousY = -1, previousCamera = -1, previousFrame = -1;
   uint32_t lastInput = 0, lastTime = 0, lastJump = 0;
   uint32_t paints = 0, overlayPaints = 0, previousGraphRevision = 0, paintWindowStart = 0,
