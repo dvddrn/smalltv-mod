@@ -1,6 +1,6 @@
 # How GeekTV Play Lab works
 
-This document describes the code currently in this workspace and installed as **3.17.0-geektv-live4** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
+This document describes the code currently in this workspace and installed as **3.17.0-geektv-live5** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
 
 ## 1. The whole system
 
@@ -424,3 +424,25 @@ Compare with `tools/benchmark_live.py` under similar network conditions and with
 In live4 the shared receive-to-draw timer starts after JSON parsing (and after HTTP authentication or WebSocket authorization), just before command validation. RTT is the more useful end-to-end software measurement. The WebSocket connection supports absolute position/caption state only; no held-button state is currently implemented.
 
 Initial live4 hardware comparison (sequential 30-second Mac tests, not a controlled radio experiment): WebSocket acknowledged 483 commands with median RTT 14.00 ms and p95 125.66 ms, plus 30 telemetry messages. HTTP acknowledged 570 commands without errors, median RTT 35.42 ms and p95 59.95 ms. WebSocket reduced typical RTT in this run but had worse tail latency and throughput; do not conclude it is universally faster. Repeat tests on the phone and across multiple runs before tuning the transport. Hardware authorization tests also rejected foreign-origin ticket requests, unauthenticated commands and consumed-ticket replay, and passed fresh-ticket reconnect, ping/pong and telemetry checks (`tools/test_websocket.py`).
+
+
+## 17. Debug and Pong (live5)
+
+The `/play` page now has a Game selector. Debug preserves the existing square movement, caption and benchmark. Selecting Pong enters a local game with the player on the left (green) and a speed-limited computer paddle on the right (white). Drag vertically or use arrow keys; the yellow ball runs on the device. First to seven wins. New game resets the score and ball; Exit game restores the ordinary display mode. Caption and automatic benchmark controls are hidden for Pong. Both HTTP and WebSocket transports work for either mode.
+
+Commands can include `game: "debug"` or `game: "pong"` and a boolean `restart`. Invalid game names/types are rejected before state changes. The game is transient, like the existing live session. Telemetry adds `game` and, in Pong, `you`, `cpu`, `finished`, `paddleY`, `ballX` and `ballY`. Selecting a game sends an explicit restart. Position commands still contain x/y; Pong ignores x for its paddle and clamps its vertical centre to 76–192. Debug retains its previous bounds.
+
+`src/Pong.h` contains a pure C++ simulation with no graphics or network dependencies. It integrates ball position and AI motion in seconds, applies wall and paddle collisions, and advances scores on a miss. Paddle impact offset changes the outgoing vertical velocity. Ball speed increases per paddle hit up to a horizontal cap. An 800 ms serve delay follows each point. CPU movement is capped at 65 pixels/second so it can miss angled shots. Winning freezes simulation until restart.
+
+`LiveDemo.cpp` advances that simulation before rendering, using device elapsed time in substeps of at most 8 ms. Catch-up is capped at 100 ms per render to bound work after a long network stall. Network requests may trigger extra draws, but do not grant an extra fixed amount of simulation time. Rendering erases old paddle/ball rectangles, then draws their new positions. A score change or mode switch redraws the scene and score; the FPS overlay remains above the court. No framebuffer is allocated.
+
+Run the host physics checks from the repository root:
+
+```sh
+c++ -std=c++11 -Wall -Wextra -pedantic tests/pong/test_pong.cpp -o /tmp/geektv-pong-test
+/tmp/geektv-pong-test
+```
+
+### Automatic page embedding
+
+`tools/embed_live_ui.py` now runs as a PlatformIO pre-build script inherited by the firmware build targets. It supports both direct Python execution and PlatformIO's SCons environment. It writes `src/liveui.h` only when content differs, avoiding needless recompiles. Editing `src/liveui.html` and running `pio run -e geektv_live` is sufficient; the earlier manual embedding commands remain valid but are optional. The generated header remains tracked for review.

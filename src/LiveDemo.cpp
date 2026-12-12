@@ -1,4 +1,5 @@
 #include "LiveDemo.h"
+#include "Pong.h"
 #include "Gfx.h"
 #include <Arduino_GFX_Library.h>
 
@@ -11,18 +12,29 @@ uint32_t lastFrame = 0, maxGap = 0;
 uint32_t fpsWindowStart = 0, fpsWindowFrames = 0;
 float recentFps = 0;
 bool fpsDirty = true;
+bool pongMode=false;
+Pong pong;
+int oldPaddle=-1, oldCpu=-1, oldPX=-1, oldPY=-1;
+uint32_t physicsAt=0;
 char text[33] = "Drag on your phone";
 }
 bool liveActive() { return enabled; }
+void liveSetGame(const char* game, bool restart) {
+  const bool wanted=strcmp(game,"pong")==0;
+  if (wanted!=pongMode || restart) {
+    pongMode=wanted; pong.reset(); physicsAt=millis(); dirty=true;
+  }
+}
 void liveResetStats() {
   started = millis(); frames = maxDraw = lastDraw = maxGap = lastFrame = 0; totalDraw = 0;
   fpsWindowStart = started; fpsWindowFrames = 0; recentFps = 0; fpsDirty = true;
 }
 void liveSetEnabled(bool value) {
   if (value && !enabled) { dirty = true; oldX = oldY = oldBall = -1; nextFrame = 0; liveResetStats(); }
+  if (value && !enabled) physicsAt=millis();
   enabled = value;
 }
-void liveSetPosition(int nx, int ny) { x = constrain(nx, 16, 224); y = constrain(ny, 65, 204); }
+void liveSetPosition(int nx, int ny) { x = constrain(nx, 16, 224); y = constrain(ny, 65, 204); pong.target(y); }
 void liveSetText(const char* value) {
   size_t n = 0;
   for (; *value && n < sizeof(text)-1; ++value) if (*value >= 32 && *value <= 126) text[n++] = *value;
@@ -32,11 +44,27 @@ void liveRender() {
   if (!enabled) return;
   const uint32_t begin = micros(), now = millis();
   auto* g = gfxDev();
+  if (pongMode) {
+    // Bound catch-up after a stall; fixed substeps make physics independent of requests.
+    uint32_t elapsed=now-physicsAt; physicsAt=now;
+    if (elapsed>100) elapsed=100;
+    const uint8_t oldYou=pong.you, oldOpponent=pong.opponent;
+    while (elapsed) { uint32_t part=elapsed>8 ? 8 : elapsed; pong.step(part/1000.0f); elapsed-=part; }
+    if (pong.you!=oldYou || pong.opponent!=oldOpponent) dirty=true;
+  }
   if (dirty) {
     g->fillScreen(C_BLACK);
-    gfxDrawCentered("GEEKTV PLAY LAB", 10, 2, C_GREEN);
-    g->drawRect(8, 55, 224, 157, C_DGRAY);
-    gfxDrawCentered(text, 225, 1, C_WHITE);
+    if (pongMode) {
+      char score[32]; snprintf(score,sizeof(score),"YOU %u : %u CPU",pong.you,pong.opponent);
+      gfxDrawCentered(score,10,2,C_GREEN);
+      g->drawFastHLine(8,56,224,C_DGRAY); g->drawFastHLine(8,212,224,C_DGRAY);
+      gfxDrawCentered(pong.finished ? (pong.you>=7 ? "YOU WIN! Tap New game" : "CPU WINS! Tap New game") : "Drag up/down / first to 7",225,1,C_WHITE);
+      oldPaddle=oldCpu=oldPX=oldPY=-1;
+    } else {
+      gfxDrawCentered("GEEKTV PLAY LAB", 10, 2, C_GREEN);
+      g->drawRect(8, 55, 224, 157, C_DGRAY);
+      gfxDrawCentered(text, 225, 1, C_WHITE);
+    }
     dirty = false; oldX = oldY = oldBall = -1; fpsDirty = true;
   }
   // A short-window render rate, calculated here without any browser polling.
@@ -54,6 +82,15 @@ void liveRender() {
     gfxDrawCentered(label, 34, 1, C_GRAY);
     fpsDirty = false;
   }
+  if (pongMode) {
+    if (oldPaddle>=0) g->fillRect(16,oldPaddle-16,6,33,C_BLACK);
+    if (oldCpu>=0) g->fillRect(218,oldCpu-16,6,33,C_BLACK);
+    if (oldPX>=0) g->fillRect(oldPX-3,oldPY-3,7,7,C_BLACK);
+    int py=int(pong.player), cy=int(pong.cpu), bx=int(pong.bx), by=int(pong.by);
+    g->fillRect(16,py-16,6,33,C_GREEN); g->fillRect(218,cy-16,6,33,C_WHITE);
+    if (!pong.finished) g->fillCircle(bx,by,3,C_YELLOW);
+    oldPaddle=py; oldCpu=cy; oldPX=bx; oldPY=by;
+  } else {
   // Only redraw the moving objects, not a 115 KB full-screen framebuffer.
   if (oldX >= 0) g->fillRect(oldX-6, oldY-6, 13, 13, C_BLACK);
   if (oldBall >= 0) g->fillRect(oldBall-4, 111, 9, 9, C_BLACK);
@@ -62,6 +99,7 @@ void liveRender() {
   g->fillCircle(ball, 115, 4, C_YELLOW);
   g->fillRect(x-6, y-6, 13, 13, C_GREEN);
   oldX = x; oldY = y; oldBall = ball;
+  }
   lastDraw = micros() - begin;
   totalDraw += lastDraw; if (lastDraw > maxDraw) maxDraw = lastDraw;
   if (lastFrame && now-lastFrame > maxGap) maxGap = now-lastFrame;
@@ -75,5 +113,7 @@ void liveStats(JsonObject out) {
   out["recentFps"] = recentFps;
   out["lastDrawUs"] = lastDraw; out["meanDrawUs"] = frames ? double(totalDraw)/frames : 0;
   out["maxDrawUs"] = maxDraw; out["maxFrameGapMs"] = maxGap;
+  out["game"] = pongMode ? "pong" : "debug";
+  if (pongMode) { out["you"]=pong.you; out["cpu"]=pong.opponent; out["finished"]=pong.finished; out["paddleY"]=pong.player; out["ballX"]=pong.bx; out["ballY"]=pong.by; }
   out["heap"] = ESP.getFreeHeap(); out["x"] = x; out["y"] = y;
 }

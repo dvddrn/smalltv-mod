@@ -1,6 +1,7 @@
 #pragma once
 #include <ArduinoJson.h>
 bool liveActive();
+void liveSetGame(const char* game, bool restart);
 void liveSetEnabled(bool enabled);
 void liveSetPosition(int x, int y);
 void liveSetText(const char* text);
