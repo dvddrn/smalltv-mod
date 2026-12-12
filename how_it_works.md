@@ -1,0 +1,391 @@
+# How GeekTV Play Lab works
+
+This document describes the code currently in this workspace and installed as **3.17.0-geektv-live3** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
+
+## 1. The whole system
+
+Open **http://192.168.0.27/play** on a phone connected to the same network. The GeekMagic serves the page, receives its commands, and draws the graphics. The Mac is needed for editing, compilation and uploading firmware, but is not part of the live control path.
+
+```mermaid
+sequenceDiagram
+    participant B as Phone browser
+    participant H as ESP8266 HTTP server
+    participant L as LiveDemo state and renderer
+    participant D as ST7789 display
+    B->>H: GET /play
+    H-->>B: HTML, CSS and JavaScript from flash
+    B->>H: POST /api/live {active:true, x:120, y:140, seq:1}
+    H->>H: Request guards, authentication, JSON validation
+    H->>L: Enable session and update state
+    L->>D: Draw scene over SPI
+    H-->>B: JSON stats, seq:1, rendered:true
+    loop Device animation between commands
+        L->>D: Update ball and square when frame is due
+    end
+    B->>H: POST /api/live {x:180, y:100, seq:2}
+    H->>L: Replace position and render immediately
+    L->>D: Erase old objects and draw new positions
+    H-->>B: JSON stats and seq:2
+```
+
+The phone sends **commands**, not images. A movement request contains two coordinates. The device generates the yellow ball animation independently, using its own clock. Closing the page does not stop that animation; Exit demo or a reboot does.
+
+## 2. What hardware is doing the work?
+
+The Ultra has an ESP-12F/ESP8266, 4 MB flash, and a 240 × 240 ST7789 display. Flash holds executable firmware, the embedded page and a filesystem for existing settings/assets. RAM holds running state, network buffers, JSON documents and other temporary allocations.
+
+Our build reports 46,472 bytes of static RAM use out of the toolchain's 81,920-byte accounting region. Runtime free heap is smaller than the difference because the Wi-Fi stack and other allocations also need memory. The initial benchmark had about 20.8 KB free heap.
+
+A full RGB565 framebuffer would take:
+
+```text
+240 × 240 × 2 bytes = 115,200 bytes
+```
+
+We therefore draw directly into the display controller's memory through the existing Arduino_GFX driver. The screen retains pixels between writes. It does not need the ESP8266 to retransmit every pixel continuously.
+
+The board mapping in `src/board_esp8266.h` uses hardware SPI clock GPIO14, data GPIO13, data/command GPIO0, reset GPIO2, chip select GPIO15 and backlight GPIO5. `Gfx.cpp` handles initialization, the required SPI mode 3, rotation, colour order, tint and backlight behaviour. These are inherited hardware adaptations; the live demo did not change them.
+
+## 3. Where the code lives
+
+Paths below refer to this firmware repository. Archived firmware binaries, the original controller server, and benchmark results mentioned later live in the original development workspace and are not tracked here.
+
+| File | Responsibility |
+| --- | --- |
+| `src/liveui.html` | Editable phone page: layout, pointer input, commands, metrics and browser benchmark |
+| `src/liveui.h` | Generated copy of that page stored in firmware flash |
+| `tools/embed_live_ui.py` | Regenerates the header after HTML changes |
+| `src/LiveDemo.h` | Interface between HTTP handlers, main loop and renderer |
+| `src/LiveDemo.cpp` | Session state, drawing, animation scheduling and device metrics |
+| `src/WebPortal.cpp` | Existing HTTP server, plus our three new routes |
+| `src/main.cpp` | Existing cooperative loop, plus dispatch into the live demo |
+| `src/Gfx.cpp` and `Gfx.h` | Existing shared display driver and drawing helpers |
+| `platformio.ini` | Build targets, dependencies and custom build flags |
+| `tools/benchmark_live.py` | Desktop hardware benchmark |
+| `benchmarks/mac-http.json` | Saved initial desktop benchmark, including individual samples |
+| `firmware/geektv-live1/` | Installed custom binary and SHA-256 checksum |
+
+The source checkout starts at upstream smalltv-mod v3.17.0, commit `9159e6979ff2c9db86601a8afb2f67dedff1c93c`.
+
+## 4. Loading the browser page
+
+The browser requests `GET /play` on port 80. `handleLivePage()` checks the existing request/authentication rules and calls `server.send_P()` with `LIVE_UI`. The page is a C++ string marked `PROGMEM`, so it is held in flash rather than copied wholesale into scarce RAM. `Cache-Control: no-store` asks browsers not to reuse an old page after firmware changes.
+
+The response contains its own CSS and JavaScript. It uses no framework, external scripts, fonts or cloud service. The browser builds the UI and starts two timers:
+
+- A 50 ms timer calls `pump()` to send a pending movement.
+- A two-second timer calls `poll()` to fetch device statistics, unless a command or benchmark is in progress. There is also an initial poll.
+
+Relative fetch URLs such as `/api/live` resolve to the page's origin, `http://192.168.0.27`. This is why opening the HTML source with a `file://` URL does not work: it does not have the device as its origin. Use the actual device URL.
+
+## 5. Turning a finger movement into a command
+
+The pad listens to Pointer Events, covering both touch and mouse input. On pointer-down it captures that pointer, allowing tracking to continue while the finger moves beyond the pad. Pointer-up/cancel ends dragging. CSS `touch-action: none` prevents the gesture from becoming browser scrolling within the pad.
+
+The page maps the pointer's position within the pad to device coordinates:
+
+```text
+u = clamp((pointerX - padLeft) / padWidth, 0, 1)
+v = clamp((pointerY - padTop) / padHeight, 0, 1)
+x = round(16 + 208 × u)
+y = round(65 + 139 × v)
+```
+
+The ranges keep the square inside the demo's display area. The renderer clamps them again, so a client cannot move it off the intended area. Arrow keys move by eight pixels and use the same bounds.
+
+The browser moves its local cursor immediately for feedback. That cursor is optimistic: it is not proof that the hardware has moved. Device acknowledgements and returned `x`/`y` are the confirmation.
+
+Each movement assigns `pending = {x, y}`. A newer event overwrites it. `pump()` takes the latest position when the device is active and the browser is not busy. There is at most one HTTP request in flight from this page. Thus a burst of 100 finger events does not produce 100 queued positions to replay later.
+
+The 50 ms timer gives a nominal maximum of 20 movement submissions per second. It is a scheduling limit, not a guarantee: a request lasting longer than 50 ms reduces throughput. A position may wait for the next timer tick and any current request before it is sent. That waiting time is not included in the reported request RTT.
+
+## 6. The HTTP protocol
+
+### Routes
+
+| Method and route | Purpose |
+| --- | --- |
+| `GET /play` | Phone controller page |
+| `GET /api/live` | Snapshot of current live session and rendering statistics |
+| `POST /api/live` | Update the transient session and acknowledge the resulting render |
+| `GET /api/status` | Existing overall firmware/network/heap diagnostics |
+| `POST /update` | Existing multipart firmware upload |
+
+A typical command looks like this:
+
+```http
+POST /api/live HTTP/1.1
+Host: 192.168.0.27
+Content-Type: application/json
+Origin: http://192.168.0.27
+
+{"x":180,"y":100,"seq":42}
+```
+
+There is no WebSocket connection or MQTT broker in this implementation. It uses ordinary HTTP request/response exchanges over the LAN.
+
+### Command fields
+
+| Field | Behaviour |
+| --- | --- |
+| `active` | Optional boolean. `true` enters the demo; `false` exits. |
+| `x`, `y` | Optional integers. Both must be present for a position update; values are clamped. |
+| `text` | Optional string. Replaces caption; device retains up to 32 printable ASCII characters. |
+| `reset` | If converted to true by ArduinoJson, resets statistics while active. |
+| `seq` | Converted to an unsigned 32-bit value and echoed in the response. |
+
+The handler explicitly validates the types of `active`, `x`, `y` and `text`. It does not apply the same strict type validation to `reset` and `seq`; they use ArduinoJson conversions. Unknown keys are ignored. A missing sequence converts to zero. Sequence numbers are correlation IDs, not replay protection, device-side ordering or duplicate suppression.
+
+The body must be valid JSON and at most 256 characters as measured by the server's Arduino String length. A normal movement body is only a few dozen bytes. HTTP/TCP/Wi-Fi overhead and the statistics response are additional traffic.
+
+A response might contain:
+
+```json
+{
+  "active": true,
+  "frames": 900,
+  "elapsedMs": 30000,
+  "fps": 30,
+  "lastDrawUs": 800,
+  "meanDrawUs": 950,
+  "maxDrawUs": 50000,
+  "maxFrameGapMs": 90,
+  "heap": 20800,
+  "x": 180,
+  "y": 100,
+  "seq": 42,
+  "receiveToDrawUs": 1100,
+  "rendered": true
+}
+```
+
+These numbers are illustrative. `GET /api/live` returns the session/statistics fields, without the POST-specific sequence and render acknowledgement fields.
+
+The browser increments `seq`, records `performance.now()` just before fetch, waits for the response and JSON parsing, then verifies the echoed sequence. A four-second timeout prevents a request from blocking the UI indefinitely. Failed commands are reported; there is no automatic command replay.
+
+### Handler order
+
+`handleLiveInput()` performs these steps synchronously:
+
+1. Run existing request guards and authentication.
+2. Reject the operation with 503 during Wi-Fi setup or crash recovery.
+3. Start the `receiveToDrawUs` timer.
+4. Check body size, parse JSON and validate fields.
+5. Update session enabled state if requested.
+6. On first entry, call `appRelease()` so ordinary modes can free rebuildable resources.
+7. Apply coordinates, caption and statistics reset as requested.
+8. Call `liveRender()` immediately when active.
+9. On exit, call `appInvalidate()` so ordinary modes can repaint/reinitialize.
+10. Build and send JSON statistics and acknowledgement.
+
+Even an empty valid command draws a frame if the session is active. A command containing coordinates alone does not activate an inactive demo. Start demo sends `active:true`; Show caption also activates it.
+
+`rendered:true` means the drawing calls ran before the response was formed. It does not mean the phone has observed the pixels or that the LCD completed its physical scanout.
+
+### Authentication and browser origins
+
+The new routes call upstream `requireAuth()`, reusing the device's configured password behaviour and guards in `WebGuard.h`. State-changing browser requests must have an acceptable same-origin Origin/Sec-Fetch-Site, and Host values are checked. Command-line clients without those browser headers remain supported by upstream policy.
+
+This works naturally when the page and API are on the device's same HTTP origin. Moving the page to a separate host would need a deliberate proxy or protocol design; disabling guards is not the appropriate fix for a cross-origin error. These guards are not network encryption: this remains a LAN HTTP service.
+
+## 7. The device's cooperative loop
+
+Arduino calls `setup()` once and `loop()` repeatedly. The firmware does not create a dedicated graphics thread. Network handling, HTTP callbacks and rendering share the cooperative execution path.
+
+The relevant loop order is:
+
+1. Service network and web portal requests.
+2. Handle reboot scheduling and existing housekeeping.
+3. Preserve crash-recovery behaviour.
+4. Service MQTT if compiled/configured.
+5. Preserve Wi-Fi setup/AP screen behaviour.
+6. Service the clock and resolve/apply brightness.
+7. If live mode is active, call `liveService()`, yield with `delay(0)`, and return.
+8. Otherwise continue existing theme, notification and ordinary-mode dispatch.
+
+Safe-mode and AP handling run before the live branch. `appLiveAvailable()` also prevents starting live mode in those states. This keeps recovery paths accessible.
+
+During live mode, ordinary feature rendering/fetching and notification dispatch below the branch are bypassed. Clock/brightness and the earlier networking work still run. Night brightness can therefore make a successfully rendered demo dark. MQTT service still runs if configured, so unrelated background work can affect timing.
+
+The live session is a transient override, not a newly persisted entry in the existing mode registry. It never writes its coordinates, caption or active flag to flash. Exit demo resumes the saved ordinary mode; reboot initializes the demo inactive. It does not automatically stop when a browser disconnects.
+
+## 8. Rendering and animation
+
+`LiveDemo.cpp` owns a small set of static state: enabled flag, desired square coordinates, previous drawn positions, caption, dirty flag, next-frame deadline and counters.
+
+On entry, or whenever text changes, `dirty` triggers a full redraw:
+
+- Clear the screen to black.
+- Draw title, subtitle, boundary and caption.
+- Forget previous object positions so their old areas are not erased again.
+
+On each subsequent render:
+
+1. Paint black over the previous 13 × 13 square area.
+2. Paint black over the previous 9 × 9 ball area.
+3. Compute the ball's horizontal position from device uptime.
+4. Draw the yellow ball and green square.
+5. Save positions and update timing counters.
+
+The ball uses a triangular wave: `(millis()/8) % 416`, reflected after 208, plus an x offset of 16. Its centre travels between x=16 and x=224 at y=115. It is based on time rather than frame count, so a stalled frame causes a jump to the current position rather than slowing the animation clock.
+
+Only small areas change during normal movement. That is why normal drawing takes around a millisecond while clearing/redrawing the full scene is much slower. Caption replacement currently redraws the whole scene; it is an obvious optimization opportunity.
+
+`liveRender()` sets the next deadline to `millis() + 33` after drawing. `liveService()` draws when that deadline is due. Therefore the nominal animation period is **draw duration + 33 ms + other scheduling delays**, not a strict 33.333 ms cadence. A command also draws immediately and resets the deadline, so command traffic changes the observed frame count.
+
+This erase-and-redraw approach assumes a black background under moving objects. Adding patterned backgrounds requires restoring those pixels properly. There is also no double buffer or synchronization to panel scanout, so visible tearing/flicker remains possible. All drawing finishes serially on the current execution path.
+
+## 9. Measurements and their limits
+
+| Metric | Exact meaning in this implementation |
+| --- | --- |
+| `frames` | Number of calls to `liveRender()` since the last statistics reset |
+| `elapsedMs` | Device time since reset, including time spent inactive if no new reset occurred |
+| `fps` | `frames × 1000 / elapsedMs`; cumulative average, not instantaneous FPS |
+| `lastDrawUs` | Time inside the latest renderer, including display writes |
+| `meanDrawUs` | Sum of measured draw durations divided by frame count |
+| `maxDrawUs` | Slowest draw since reset, including any full redraws |
+| `maxFrameGapMs` | Largest interval between recorded render-start times |
+| `receiveToDrawUs` | Time after auth/availability checks through validation, state update and drawing; excludes earlier socket/body reception and later response construction/transmission |
+| Browser RTT | From fetch start until response JSON has been read and parsed |
+| `heap` | Free heap at response snapshot time |
+
+The browser records RTT samples only for rendered commands containing `x`. Caption-only updates and polls do not enter those latency percentiles. Normal interaction keeps at most 2,000 samples in memory; Start demo resets device statistics but does not clear the browser sample history. The benchmark explicitly clears samples/errors after its initial setup command.
+
+The browser benchmark sends a moving target for about 30 seconds, with a nominal 50 ms cadence and one command in flight. It avoids trying to replay a growing backlog when requests are slow. It disables its main command buttons and pad input during the run, then fetches final stats. Save results creates a local JSON download containing raw samples and summary; it does not upload those results elsewhere.
+
+The reported browser visibility is only a final snapshot, not a log of whether the tab was hidden during the run. Background timer throttling can distort a test. Keep it visible and use one controlling tab/device for comparable runs.
+
+`tools/benchmark_live.py` performs a five-second idle measurement followed by a nominal 20 Hz command test. It opens a fresh HTTP connection per request because the ESP8266 closes idle keep-alive sockets. Browser connection reuse may differ. Consequently desktop and phone results measure their respective complete client/network paths, not interchangeable hardware constants.
+
+Initial desktop results in `benchmarks/mac-http.json`:
+
+| Measurement | Result |
+| --- | ---: |
+| Commands over 30.04 seconds | 555, no recorded errors |
+| Achieved command rate | 18.48/s |
+| RTT p50 / p95 / p99 | 33.36 / 78.05 / 153.90 ms |
+| Idle render rate | 30.35 calls/s |
+| Loaded render rate | 37.52 calls/s |
+| Mean idle / loaded draw time | 0.756 / 1.126 ms |
+| Largest loaded frame gap | 237 ms |
+
+Loaded FPS exceeds the nominal target because commands trigger extra renders. These are render-call counts, not panel refresh measurements. A short full redraw can dominate max draw time. A long frame gap can come from networking, request handling or other cooperative work; these counters alone do not identify its cause.
+
+To measure physical touch-to-photon latency, film the phone input and the actual display together at high frame rate, or use appropriate external instrumentation. Subtracting device draw time from HTTP RTT does not yield one-way network latency: both network directions and client/server work are mixed together.
+
+## 10. What changed from upstream?
+
+The custom work is intentionally concentrated:
+
+- Added `LiveDemo.h/.cpp` for state, graphics and metrics.
+- Added `liveui.html`, its generated flash header, and the embedding script.
+- Added page, status and input handlers/routes to `WebPortal.cpp`.
+- Added `appLiveAvailable()` and the live dispatch branch to `main.cpp`.
+- Added the `geektv_live` PlatformIO environment, inheriting `smalltv`.
+- Applied `FW_VERSION_SUFFIX="-geektv-live1"` and `FW_NO_GITHUB_UPDATE`.
+
+The full standard feature build remains compiled in. Manual OTA remains available. Automatic upstream updates are disabled so they do not erase the custom additions. Existing storage layout and Wi-Fi settings were preserved; the custom demo did not introduce a filesystem migration.
+
+The initial stock-to-smalltv-mod install needed the small Ultra loader because stock firmware's OTA slot was too small. Once smalltv-mod was installed, the custom image used its ordinary OTA updater. Do not repeat the stock loader stage for subsequent custom updates.
+
+## 11. Editing, building and installing
+
+From the workspace root:
+
+```sh
+cd /path/to/smalltv-mod
+
+# Required whenever liveui.html changes:
+python3 tools/embed_live_ui.py
+
+# Compile the custom target using the PlatformIO installation (install PlatformIO Core 6.2+ first):
+pio run -e geektv_live
+```
+
+The compiler output is `.pio/build/geektv_live/firmware.bin`. Editing HTML alone does not update the installed page: regenerate the header, rebuild and upload. Editing the generated header directly is fragile because the embedding script overwrites it.
+
+Our original custom image was 965,376 bytes; the configured application limit was 1,044,464 bytes. Check the build's size report after adding features. Static RAM and runtime contiguous heap also matter, especially for OTA and TLS.
+
+Upload through the device's existing System page or, with the current unlocked local API:
+
+```sh
+curl --fail-with-body --max-time 120 \
+  -F firmware=@.pio/build/geektv_live/firmware.bin \
+  http://192.168.0.27/update
+```
+
+Keep power connected. The updater reports `OK`, schedules a reboot and briefly disappears from the network. After it returns, check `/api/status` for the expected version and reload `/play`. Give new builds a distinct suffix so you can identify what is installed. Preserve known-good binaries/checksums before experimenting.
+
+Rollback to unmodified smalltv-mod uses `firmware/v3.17.0/smalltv-mod-firmware.bin` through the same manual updater. If a custom image crashes, upstream crash recovery is intended to keep its web interface available. If it cannot boot or provide Wi-Fi at all, recovery may require the internal UART pads and a 3.3 V serial adapter.
+
+## 12. Debugging layer by layer
+
+### First separate connection, state and drawing
+
+```sh
+# Overall firmware and network state:
+curl --max-time 5 http://192.168.0.27/api/status
+
+# Demo state and metrics:
+curl --max-time 5 http://192.168.0.27/api/live
+
+# Start and move to a known position:
+curl --max-time 5 http://192.168.0.27/api/live \
+  -H 'Content-Type: application/json' \
+  -d '{"active":true,"x":180,"y":100,"seq":123}'
+
+# Replace text immediately:
+curl --max-time 5 http://192.168.0.27/api/live \
+  -H 'Content-Type: application/json' \
+  -d '{"text":"Testing caption","seq":124}'
+
+# Restore normal mode:
+curl --max-time 5 http://192.168.0.27/api/live \
+  -H 'Content-Type: application/json' -d '{"active":false}'
+```
+
+If curl works and the page does not, inspect the browser Console and Network panels. Check the actual page URL, request URL, POST JSON, HTTP status, response and timings. If returned coordinates change but no pixels are visible, inspect brightness/night state and device mode rather than only the phone cursor.
+
+| Symptom | Likely checks |
+| --- | --- |
+| Page opened as a local file | Use `http://192.168.0.27/play` instead |
+| Request times out | Device IP changed, Wi-Fi isolation, device reboot/offline, congested network |
+| 404 on `/play` or `/api/live` | Wrong device or upstream firmware installed; check version |
+| 400 on POST | Invalid JSON, body too large, wrong field type |
+| 401 | Existing device password/login requirements |
+| 403 | Host/origin request guard; avoid a separately hosted browser page |
+| 503 | Device is in AP setup or crash recovery |
+| Drag cursor moves but hardware does not | Demo inactive, pending command not sent, failed request, or different controlling tab |
+| First tap on a button seems ignored | Current UI returns early when `busy`, including during a status poll; retry after the request finishes |
+| Text loses characters | Only printable ASCII is retained, maximum 32 characters |
+| FPS drops over time after exiting | Counter elapsed time continues while inactive; start/reset a fresh measurement |
+| Unexpected positions or benchmark variance | Multiple tabs/controllers; there is no device-side ownership lock |
+| Large max draw time | Full clear on entry/caption change, or interruption during drawing |
+| Old page after editing | Header not regenerated, firmware not rebuilt/uploaded, or browser not reloaded |
+
+The source already supports serial diagnostics at 115200 baud, but the Ultra's USB-C is power-only. Accessing serial output requires internal UART connections. Inspect `reset`, heap and uptime in `/api/status` first; repeated low uptime can reveal resets without opening the case.
+
+## 13. Useful next changes
+
+For a game, keep simulation and drawing on the ESP8266. Send intent such as direction, held buttons or paddle position. Add game state next to the live state, then split simulation updates from rendering. Use elapsed time or a fixed simulation timestep so movement does not depend on network request frequency.
+
+For smoother timing, separate command application from scheduled drawing. A render acknowledgement would then need to identify the frame/sequence that actually incorporated a command. Simply acknowledging receipt would make RTT look smaller without improving visible responsiveness.
+
+For UI reliability, replace silent busy-button returns with an explicit pending action or temporarily disabled controls. Synchronize the pad cursor from returned device coordinates when appropriate. Keep move commands replaceable, while treating actions such as start/stop separately.
+
+For graphics complexity, replace black erasure with dirty-region restoration or small sprite buffers. A full framebuffer does not fit the current memory budget. Optimize full caption redraws before attempting to stream full images.
+
+For protocol experiments, persistent WebSockets or a small binary format may reduce repeated HTTP overhead, but require reconnect, authentication, flow control and acknowledgement design. First compare measured results under repeatable conditions. The current HTTP path is deliberately simple enough to inspect with curl and browser tools.
+
+## 14. Device-local FPS overlay (live2)
+
+The subtitle on the physical screen now displays a short-window FPS value and the 30 FPS target. `liveRender()` counts calls locally and, once at least 1,000 ms has elapsed, calculates `windowFrames * 1000 / windowMs`. It resets that window and repaints the subtitle. The counter keeps working with every browser closed. It measures render calls, including command-triggered renders, rather than LCD refresh.
+
+The label is repainted only when a new rate is calculated, statistics are reset, or a full scene redraw occurs. It occupies y=32..47, above the play area. Its drawing cost is included in the existing draw-time statistics. Until the first window finishes it shows “FPS measuring...”. Resetting statistics restarts the window. `recentFps` exposes this value through GET/POST `/api/live`; the existing `fps` field remains the cumulative rate used by the browser. The first window includes the initial render, so it can have a small startup counting bias.
+
+The live2 image is archived in `firmware/geektv-live2/`. The prior live1 image remains available for rollback.
+
+## 15. IP-only idle screen (live3)
+
+When the selected ticker mode has no configured tickers and no allocation error, `TickerMode::render()` clears the screen to black and draws only the IP address in white. It uses the existing centered-text helper for horizontal placement and `(TFT_HEIGHT - GFX_FONT_H * size) / 2` for vertical placement. The maximum text scale is 2 (a 16-pixel font cell). The actual “No memory” error path remains intact. This is the ordinary idle mode seen after networking at boot; the live graphics demo remains an explicit transient override. The live3 binary is archived in `firmware/geektv-live3/`.
