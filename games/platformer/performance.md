@@ -1,5 +1,7 @@
 # Platformer performance investigation — games8
 
+For the current full-screen daytime game, see [games17 profiling and recommendations](performance-games17.md). The measurements below describe the older, smaller play area.
+
 Measured on the installed GeekMagic Ultra at 192.168.0.27 on 12 December 2026. **Continuous scrolling improved from 7.7 to 22.5 actual scenery paints/second**, retaining all visuals. Raw counters and results are in [performance-results.json](performance-results.json).
 
 ## Where the frame went
