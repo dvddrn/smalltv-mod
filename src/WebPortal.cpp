@@ -311,18 +311,21 @@ static void handleGetConfig() {
   JsonDocument doc;
   JsonObject root = doc.to<JsonObject>();
 #ifdef GEEKTV_GAMES_ONLY
-  root["hostname"]=S->hostname;
-  JsonArray networks=root["wifi"].to<JsonArray>();
-  for (uint8_t i=0;i<S->wifiCount;++i) {
-    JsonObject n=networks.add<JsonObject>(); n["ssid"]=S->wifi[i].ssid;
-    n["passSet"]=S->wifi[i].pass.length()>0;
+  root["hostname"] = S->hostname;
+  JsonArray networks = root["wifi"].to<JsonArray>();
+  for (uint8_t i = 0; i < S->wifiCount; ++i) {
+    JsonObject n = networks.add<JsonObject>();
+    n["ssid"] = S->wifi[i].ssid;
+    n["passSet"] = S->wifi[i].pass.length() > 0;
   }
-  root["apSsid"]=S->apSsid; root["apPassSet"]=S->apPass.length()>0;
-  root["brightness"]=S->brightness; root["rotation"]=S->rotation;
-  root["backlightInverted"]=S->backlightInverted;
+  root["apSsid"] = S->apSsid;
+  root["apPassSet"] = S->apPass.length() > 0;
+  root["brightness"] = S->brightness;
+  root["rotation"] = S->rotation;
+  root["backlightInverted"] = S->backlightInverted;
   S->display.toJson(root["display"].to<JsonObject>());
-  S->auth.toJson(root["auth"].to<JsonObject>(),false);
-  root["gamesOnly"]=true;
+  S->auth.toJson(root["auth"].to<JsonObject>(), false);
+  root["gamesOnly"] = true;
 #else
   settingsToJson(*S, root, /*includeSecrets=*/false);
 #endif
@@ -445,15 +448,25 @@ static void handleStatus() {
   if (!requireAuth()) return;
 #ifdef GEEKTV_GAMES_ONLY
   JsonDocument doc;
-  doc["fw"]="GeekTV Games"; doc["version"]=FW_VERSION_FULL;
-  doc["variant"]=FW_VARIANT; doc["gamesOnly"]=true; doc["githubUpdate"]=false;
-  doc["mode"]=netMode()==NET_AP ? "ap" : "sta";
-  doc["connected"]=netConnected(); doc["ip"]=netIP(); doc["ssid"]=netSSID();
-  doc["rssi"]=netRSSI(); doc["heap"]=ESP.getFreeHeap();
-  doc["maxblk"]=platformMaxFreeBlock(); doc["contstk"]=platformFreeContStack();
-  doc["uptime"]=millis()/1000; doc["reset"]=appResetReason(); doc["bl"]=appBacklightSteps();
-  doc["wifiFail"]=netFailReason(); doc["wifiDrop"]=netDropText();
-  doc["gameActive"]=liveActive();
+  doc["fw"] = "GeekTV Games";
+  doc["version"] = FW_VERSION_FULL;
+  doc["variant"] = FW_VARIANT;
+  doc["gamesOnly"] = true;
+  doc["githubUpdate"] = false;
+  doc["mode"] = netMode() == NET_AP ? "ap" : "sta";
+  doc["connected"] = netConnected();
+  doc["ip"] = netIP();
+  doc["ssid"] = netSSID();
+  doc["rssi"] = netRSSI();
+  doc["heap"] = ESP.getFreeHeap();
+  doc["maxblk"] = platformMaxFreeBlock();
+  doc["contstk"] = platformFreeContStack();
+  doc["uptime"] = millis() / 1000;
+  doc["reset"] = appResetReason();
+  doc["bl"] = appBacklightSteps();
+  doc["wifiFail"] = netFailReason();
+  doc["wifiDrop"] = netDropText();
+  doc["gameActive"] = liveActive();
   sendJson(doc);
 #else
   const String ssid = netSSID(), ip = netIP();
@@ -961,53 +974,83 @@ static void handleNotify() {
 
 // Interactive demo: acknowledge only after the display write finishes.
 static void handleLivePage() {
-  if (!requireAuth()) return;
+  if (!requireAuth())
+    return;
   server.sendHeader("Cache-Control", "no-store");
   server.send_P(200, "text/html", LIVE_UI);
 }
 static void handleLiveStatus() {
-  if (!requireAuth()) return;
-  JsonDocument doc; liveStats(doc.to<JsonObject>()); sendJson(doc);
+  if (!requireAuth())
+    return;
+  JsonDocument doc;
+  liveStats(doc.to<JsonObject>());
+  sendJson(doc);
 }
 // Shared command semantics keep HTTP and WebSocket comparisons equivalent.
 static const char* applyLiveCommand(JsonDocument& cmd, JsonDocument& reply) {
-  if (!appLiveAvailable()) return "Live mode unavailable in setup or crash recovery";
+  if (!appLiveAvailable())
+    return "Live mode unavailable in setup or crash recovery";
   const uint32_t received = micros();
   if ((!cmd["x"].isNull() && !cmd["x"].is<int>()) || (!cmd["y"].isNull() && !cmd["y"].is<int>()) ||
       (!cmd["text"].isNull() && !cmd["text"].is<const char*>()) ||
       (!cmd["active"].isNull() && !cmd["active"].is<bool>()) ||
-      (!cmd["debugUi"].isNull() && !cmd["debugUi"].is<bool>())) return "Invalid command fields";
+      (!cmd["debugUi"].isNull() && !cmd["debugUi"].is<bool>()))
+    return "Invalid command fields";
   if ((!cmd["game"].isNull() && (!cmd["game"].is<const char*>() ||
-      (strcmp(cmd["game"], "debug") && strcmp(cmd["game"], "pong") && strcmp(cmd["game"], "platformer")))) ||
-      (!cmd["restart"].isNull() && !cmd["restart"].is<bool>())) return "Invalid game selection";
-  if ((!cmd["move"].isNull() && (!cmd["move"].is<int>() || cmd["move"].as<int>() < -1 || cmd["move"].as<int>() > 1)) ||
-      (!cmd["jumpSeq"].isNull() && !cmd["jumpSeq"].is<uint32_t>())) return "Invalid platformer input";
-  if (!cmd["debugUi"].isNull()) liveSetDebugUi(cmd["debugUi"].as<bool>());
+                                 (strcmp(cmd["game"], "debug") && strcmp(cmd["game"], "pong") &&
+                                  strcmp(cmd["game"], "platformer")))) ||
+      (!cmd["restart"].isNull() && !cmd["restart"].is<bool>()))
+    return "Invalid game selection";
+  if ((!cmd["move"].isNull() &&
+       (!cmd["move"].is<int>() || cmd["move"].as<int>() < -1 || cmd["move"].as<int>() > 1)) ||
+      (!cmd["jumpSeq"].isNull() && !cmd["jumpSeq"].is<uint32_t>()))
+    return "Invalid platformer input";
+  if (!cmd["debugUi"].isNull())
+    liveSetDebugUi(cmd["debugUi"].as<bool>());
   const bool wasActive = liveActive();
-  if (!cmd["active"].isNull()) liveSetEnabled(cmd["active"].as<bool>());
+  if (!cmd["active"].isNull())
+    liveSetEnabled(cmd["active"].as<bool>());
   if (liveActive()) {
-    if (!wasActive) appRelease();
-    if (cmd["game"].is<const char*>()) liveSetGame(cmd["game"], cmd["restart"] | false);
-    if (!cmd["x"].isNull() && !cmd["y"].isNull()) liveSetPosition(cmd["x"], cmd["y"]);
-    if (cmd["text"].is<const char*>()) liveSetText(cmd["text"].as<const char*>());
-    if (!cmd["move"].isNull() || !cmd["jumpSeq"].isNull()) livePlatformInput(cmd["move"] | 0,cmd["jumpSeq"] | uint32_t(0));
-    if (cmd["reset"].as<bool>()) liveResetStats();
+    if (!wasActive)
+      appRelease();
+    if (cmd["game"].is<const char*>())
+      liveSetGame(cmd["game"], cmd["restart"] | false);
+    if (!cmd["x"].isNull() && !cmd["y"].isNull())
+      liveSetPosition(cmd["x"], cmd["y"]);
+    if (cmd["text"].is<const char*>())
+      liveSetText(cmd["text"].as<const char*>());
+    if (!cmd["move"].isNull() || !cmd["jumpSeq"].isNull())
+      livePlatformInput(cmd["move"] | 0, cmd["jumpSeq"] | uint32_t(0));
+    if (cmd["reset"].as<bool>())
+      liveResetStats();
     liveRender();
-  } else if (wasActive) appInvalidate();
-  const uint32_t receiveToDrawUs = micros()-received;
-  auto out = reply.to<JsonObject>(); liveStats(out);
+  } else if (wasActive)
+    appInvalidate();
+  const uint32_t receiveToDrawUs = micros() - received;
+  auto out = reply.to<JsonObject>();
+  liveStats(out);
   out["seq"] = cmd["seq"].as<uint32_t>();
   out["receiveToDrawUs"] = receiveToDrawUs;
   out["rendered"] = liveActive();
   return nullptr;
 }
 static void handleLiveInput() {
-  if (!requireAuth()) return;
-  if (!server.hasArg("plain") || server.arg("plain").length() > 256) { server.send(400, "text/plain", "Expected a small JSON command"); return; }
+  if (!requireAuth())
+    return;
+  if (!server.hasArg("plain") || server.arg("plain").length() > 256) {
+    server.send(400, "text/plain", "Expected a small JSON command");
+    return;
+  }
   JsonDocument cmd, reply;
-  if (deserializeJson(cmd, server.arg("plain"))) { server.send(400, "text/plain", "Invalid JSON"); return; }
+  if (deserializeJson(cmd, server.arg("plain"))) {
+    server.send(400, "text/plain", "Invalid JSON");
+    return;
+  }
   const char* error = applyLiveCommand(cmd, reply);
-  if (error) { server.send(appLiveAvailable() ? 400 : 503, "text/plain", error); return; }
+  if (error) {
+    server.send(appLiveAvailable() ? 400 : 503, "text/plain", error);
+    return;
+  }
   sendJson(reply);
 }
 #ifdef GEEKTV_WEBSOCKETS
@@ -1017,58 +1060,105 @@ static bool wsConnected[2] = {false, false};
 static uint32_t wsConnectedAt[2] = {0, 0};
 static String wsPassword;
 static uint32_t wsTelemetryAt = 0;
-struct LiveTicket { String value; uint32_t issued = 0; };
+struct LiveTicket {
+  String value;
+  uint32_t issued = 0;
+};
 static LiveTicket wsTickets[2];
 static uint8_t wsNextTicket = 0;
 static void handleLiveTicket() {
-  if (!requireAuth()) return;
+  if (!requireAuth())
+    return;
   // Ticket is returned only through the guarded HTTP origin and is single-use.
   auto& t = wsTickets[wsNextTicket++ % 2];
   char value[33];
-  snprintf(value, sizeof(value), "%08lx%08lx%08lx%08lx", (unsigned long)ESP.random(), (unsigned long)ESP.random(), (unsigned long)ESP.random(), (unsigned long)ESP.random());
-  t.value = value; t.issued = millis();
+  snprintf(value, sizeof(value), "%08lx%08lx%08lx%08lx", (unsigned long)ESP.random(),
+           (unsigned long)ESP.random(), (unsigned long)ESP.random(), (unsigned long)ESP.random());
+  t.value = value;
+  t.issued = millis();
   server.sendHeader("Cache-Control", "no-store");
-  JsonDocument reply; reply["ticket"] = t.value; reply["port"] = 81; sendJson(reply);
+  JsonDocument reply;
+  reply["ticket"] = t.value;
+  reply["port"] = 81;
+  sendJson(reply);
 }
 static void wsSend(uint8_t client, JsonDocument& doc) {
-  String payload; serializeJson(doc, payload); liveSocket.sendTXT(client, payload);
+  String payload;
+  serializeJson(doc, payload);
+  liveSocket.sendTXT(client, payload);
 }
 static void onLiveSocket(uint8_t client, WStype_t type, uint8_t* payload, size_t length) {
-  if (client >= 2) return;
-  if (type == WStype_CONNECTED) { wsConnected[client] = true; wsAuthorized[client] = false; wsConnectedAt[client] = millis(); return; }
-  if (type == WStype_DISCONNECTED) { wsConnected[client] = false; wsAuthorized[client] = false; return; }
-  if (type == WStype_PING || type == WStype_PONG) return;
-  if (type != WStype_TEXT || length > 256) { liveSocket.disconnect(client); return; }
+  if (client >= 2)
+    return;
+  if (type == WStype_CONNECTED) {
+    wsConnected[client] = true;
+    wsAuthorized[client] = false;
+    wsConnectedAt[client] = millis();
+    return;
+  }
+  if (type == WStype_DISCONNECTED) {
+    wsConnected[client] = false;
+    wsAuthorized[client] = false;
+    return;
+  }
+  if (type == WStype_PING || type == WStype_PONG)
+    return;
+  if (type != WStype_TEXT || length > 256) {
+    liveSocket.disconnect(client);
+    return;
+  }
   JsonDocument cmd, reply;
-  if (deserializeJson(cmd, payload, length)) { reply["error"] = "Invalid JSON"; wsSend(client, reply); return; }
+  if (deserializeJson(cmd, payload, length)) {
+    reply["error"] = "Invalid JSON";
+    wsSend(client, reply);
+    return;
+  }
   if (!wsAuthorized[client]) {
     const char* ticket = cmd["ticket"] | "";
     for (auto& t : wsTickets) {
-      if (t.value.length() && t.value == ticket && millis()-t.issued < 30000) {
-        t.value = ""; wsAuthorized[client] = true; break;
+      if (t.value.length() && t.value == ticket && millis() - t.issued < 30000) {
+        t.value = "";
+        wsAuthorized[client] = true;
+        break;
       }
     }
-    if (!wsAuthorized[client]) { liveSocket.disconnect(client); return; }
-    reply["event"] = "ready"; wsSend(client, reply); return;
+    if (!wsAuthorized[client]) {
+      liveSocket.disconnect(client);
+      return;
+    }
+    reply["event"] = "ready";
+    wsSend(client, reply);
+    return;
   }
   const char* error = applyLiveCommand(cmd, reply);
-  if (error) { reply["error"] = error; reply["seq"] = cmd["seq"].as<uint32_t>(); }
-  else reply["event"] = "ack";
+  if (error) {
+    reply["error"] = error;
+    reply["seq"] = cmd["seq"].as<uint32_t>();
+  } else
+    reply["event"] = "ack";
   wsSend(client, reply);
 }
 static void liveSocketLoop() {
   if (wsPassword != S->auth.pass) {
-    wsPassword = S->auth.pass; liveSocket.disconnect();
-    for (auto& t : wsTickets) t.value = "";
-    for (auto& allowed : wsAuthorized) allowed = false;
+    wsPassword = S->auth.pass;
+    liveSocket.disconnect();
+    for (auto& t : wsTickets)
+      t.value = "";
+    for (auto& allowed : wsAuthorized)
+      allowed = false;
   }
   liveSocket.loop();
-  for (uint8_t i=0; i<2; ++i)
-    if (wsConnected[i] && !wsAuthorized[i] && millis()-wsConnectedAt[i] > 5000) liveSocket.disconnect(i);
-  if (millis()-wsTelemetryAt >= 1000) {
+  for (uint8_t i = 0; i < 2; ++i)
+    if (wsConnected[i] && !wsAuthorized[i] && millis() - wsConnectedAt[i] > 5000)
+      liveSocket.disconnect(i);
+  if (millis() - wsTelemetryAt >= 1000) {
     wsTelemetryAt = millis();
-    JsonDocument doc; liveStats(doc.to<JsonObject>()); doc["event"] = "stats";
-    for (uint8_t i=0; i<2; ++i) if (wsAuthorized[i]) wsSend(i, doc);
+    JsonDocument doc;
+    liveStats(doc.to<JsonObject>());
+    doc["event"] = "stats";
+    for (uint8_t i = 0; i < 2; ++i)
+      if (wsAuthorized[i])
+        wsSend(i, doc);
   }
 }
 #endif
@@ -1213,7 +1303,8 @@ void webPortalBegin(Settings& settings) {
 #ifdef GEEKTV_WEBSOCKETS
   server.on("/api/live-ticket", HTTP_POST, handleLiveTicket);
   wsPassword = S->auth.pass;
-  liveSocket.begin(); liveSocket.onEvent(onLiveSocket);
+  liveSocket.begin();
+  liveSocket.onEvent(onLiveSocket);
   liveSocket.enableHeartbeat(15000, 3000, 2);
 #endif
   server.on("/api/live", HTTP_GET, handleLiveStatus);

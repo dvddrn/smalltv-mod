@@ -77,7 +77,9 @@ void gfxBlitRegionBegin(int x, int y, int width, int height) {
   t->startWrite();
   t->writeAddrWindow(x, y, width, height);
 }
-void gfxBlitBegin() { gfxBlitRegionBegin(0,0,TFT_WIDTH,TFT_HEIGHT); }
+void gfxBlitBegin() {
+  gfxBlitRegionBegin(0, 0, TFT_WIDTH, TFT_HEIGHT);
+}
 void gfxBlitRow(uint16_t* row, uint32_t len) {
   if (!gfx) return;
   static_cast<Arduino_TFT*>(gfx)->writePixels(row, len);

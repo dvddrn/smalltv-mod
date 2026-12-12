@@ -158,7 +158,9 @@ bool appCarouselHasPage(const Settings& s) {
 static Settings g_settings;
 static String   g_resetReason;        // why the chip last reset (diagnostics)
 static bool     g_safeMode = false;   // last reset was an exception -> don't re-enter the crash
-bool appLiveAvailable() { return !g_safeMode && netMode() != NET_AP; }
+bool appLiveAvailable() {
+  return !g_safeMode && netMode() != NET_AP;
+}
 static char     g_epcStr[16] = "";
 static char     g_addrStr[16] = "";
 static int g_lastBr = -1;        // last effective brightness written (-1 = none yet)
