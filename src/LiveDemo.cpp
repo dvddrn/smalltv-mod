@@ -1,5 +1,6 @@
 #include "LiveDemo.h"
 #include "Pong.h"
+#include "FpsGraph.h"
 #include "../games/platformer/PlatformerGame.h"
 #include "Gfx.h"
 #include <Arduino_GFX_Library.h>
@@ -16,21 +17,38 @@ bool fpsDirty = true;
 bool pongMode=false, platformMode=false;
 platformer::Game platformGame;
 Pong pong;
+FpsGraph fpsGraph;
 int oldPaddle=-1, oldCpu=-1, oldPX=-1, oldPY=-1;
 uint32_t physicsAt=0;
 char text[33] = "Drag on your phone";
+void drawFpsGraph(){
+  uint16_t band[FpsGraph::size*4];
+  gfxBlitRegionBegin(FpsGraph::left,FpsGraph::top,FpsGraph::size,FpsGraph::size);
+  for(int y=FpsGraph::top;y<FpsGraph::top+FpsGraph::size;y+=4){
+    for(int r=0;r<4;++r)for(int x=0;x<FpsGraph::size;++x)band[r*FpsGraph::size+x]=gfxTint(fpsGraph.pixel(FpsGraph::left+x,y+r));
+    gfxBlitRow(band,FpsGraph::size*4);
+  }
+  gfxBlitEnd();
+}
 }
 void livePlatformInput(int move,uint32_t jumpSequence) { if(platformMode)platformGame.input(move,jumpSequence,millis()); }
 bool liveActive() { return enabled; }
+void liveSetDebugUi(bool value){
+  if(value==fpsGraph.enabled())return;
+  fpsGraph.setEnabled(value);
+  // Platformer recomposes its rectangle; the other demos need a clean redraw.
+  if(!platformMode)dirty=true;
+}
 void liveSetGame(const char* game, bool restart) {
   const bool wanted=strcmp(game,"pong")==0;
   const bool platformWanted=strcmp(game,"platformer")==0;
   if (wanted!=pongMode || platformWanted!=platformMode || restart) {
-    platformMode=platformWanted; platformGame.reset(millis());
+    platformMode=platformWanted; platformGame.reset(millis()); fpsGraph.reset();
     pongMode=wanted; pong.reset(); physicsAt=millis(); dirty=true;
   }
 }
 void liveResetStats() {
+  fpsGraph.reset();
   started = millis(); frames = maxDraw = lastDraw = maxGap = lastFrame = 0; totalDraw = 0;
   fpsWindowStart = started; fpsWindowFrames = 0; recentFps = 0; fpsDirty = true;
 }
@@ -76,10 +94,12 @@ void liveRender() {
     }
     dirty = false; oldX = oldY = oldBall = -1; fpsDirty = true;
   }
+  bool fpsWindowUpdated=false;
   // A short-window render rate, calculated here without any browser polling.
   ++fpsWindowFrames;
   const uint32_t windowMs = now - fpsWindowStart;
   if (windowMs >= 1000) {
+    fpsWindowUpdated=true;
     recentFps = fpsWindowFrames * 1000.0f / windowMs;
     fpsWindowStart = now; fpsWindowFrames = 0; fpsDirty = true;
   }
@@ -95,7 +115,7 @@ void liveRender() {
     }
     fpsDirty = false;
   }
-  if(platformMode) { platformGame.draw(); } else if (pongMode) {
+  if(platformMode) { platformGame.draw(&fpsGraph); } else if (pongMode) {
     if (oldPaddle>=0) g->fillRect(16,oldPaddle-16,6,33,C_BLACK);
     if (oldCpu>=0) g->fillRect(218,oldCpu-16,6,33,C_BLACK);
     if (oldPX>=0) g->fillRect(oldPX-3,oldPY-3,7,7,C_BLACK);
@@ -113,6 +133,10 @@ void liveRender() {
   g->fillRect(x-6, y-6, 13, 13, C_GREEN);
   oldX = x; oldY = y; oldBall = ball;
   }
+  // Sample the scene's own counter after its window update. Drawing the graph
+  // never increments that counter; a new sample appears on the next scene pass.
+  if(fpsWindowUpdated)fpsGraph.record(platformMode?platformGame.sceneFps():recentFps);
+  if(!platformMode&&fpsGraph.enabled())drawFpsGraph();
   lastDraw = micros() - begin;
   totalDraw += lastDraw; if (lastDraw > maxDraw) maxDraw = lastDraw;
   if (lastFrame && now-lastFrame > maxGap) maxGap = now-lastFrame;
@@ -126,6 +150,7 @@ void liveStats(JsonObject out) {
   out["recentFps"] = recentFps;
   out["lastDrawUs"] = lastDraw; out["meanDrawUs"] = frames ? double(totalDraw)/frames : 0;
   out["maxDrawUs"] = maxDraw; out["maxFrameGapMs"] = maxGap;
+  out["debugUi"]=fpsGraph.enabled();out["fpsGraphSamples"]=fpsGraph.count();out["fpsGraphFps"]=fpsGraph.latest();
   out["game"] = platformMode ? "platformer" : pongMode ? "pong" : "debug";
   if(platformMode){platformGame.profile(out["renderProfile"].to<JsonObject>());out["inputMove"]=platformGame.inputDirection();out["inputAgeMs"]=platformGame.inputAge(millis());out["playerX"]=platformGame.sim.x;out["playerY"]=platformGame.sim.y;out["grounded"]=platformGame.sim.grounded;out["velocityX"]=platformGame.sim.vx;out["jumpSeq"]=platformGame.jumpSequence();}
   if (pongMode) { out["you"]=pong.you; out["cpu"]=pong.opponent; out["finished"]=pong.finished; out["paddleY"]=pong.player; out["ballX"]=pong.bx; out["ballY"]=pong.by; }

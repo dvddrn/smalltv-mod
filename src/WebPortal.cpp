@@ -975,12 +975,14 @@ static const char* applyLiveCommand(JsonDocument& cmd, JsonDocument& reply) {
   const uint32_t received = micros();
   if ((!cmd["x"].isNull() && !cmd["x"].is<int>()) || (!cmd["y"].isNull() && !cmd["y"].is<int>()) ||
       (!cmd["text"].isNull() && !cmd["text"].is<const char*>()) ||
-      (!cmd["active"].isNull() && !cmd["active"].is<bool>())) return "Invalid command fields";
+      (!cmd["active"].isNull() && !cmd["active"].is<bool>()) ||
+      (!cmd["debugUi"].isNull() && !cmd["debugUi"].is<bool>())) return "Invalid command fields";
   if ((!cmd["game"].isNull() && (!cmd["game"].is<const char*>() ||
       (strcmp(cmd["game"], "debug") && strcmp(cmd["game"], "pong") && strcmp(cmd["game"], "platformer")))) ||
       (!cmd["restart"].isNull() && !cmd["restart"].is<bool>())) return "Invalid game selection";
   if ((!cmd["move"].isNull() && (!cmd["move"].is<int>() || cmd["move"].as<int>() < -1 || cmd["move"].as<int>() > 1)) ||
       (!cmd["jumpSeq"].isNull() && !cmd["jumpSeq"].is<uint32_t>())) return "Invalid platformer input";
+  if (!cmd["debugUi"].isNull()) liveSetDebugUi(cmd["debugUi"].as<bool>());
   const bool wasActive = liveActive();
   if (!cmd["active"].isNull()) liveSetEnabled(cmd["active"].as<bool>());
   if (liveActive()) {

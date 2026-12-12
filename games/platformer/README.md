@@ -34,3 +34,19 @@ Games10 additionally recovers stale touches after an omitted release/cancel: a f
 Games11 makes horizontal input exclusive: the newest Left/Right press replaces all older horizontal holds, including stale keyboard holds, regardless of `isPrimary`. Releasing that press stops movement; an older direction does not resume. Jump touches remain independent. Window-level pointer releases and an empty TouchEvent touch list clear missed button releases. **Release controls** clears every local hold and explicitly sends neutral input without restarting the game. It acts on pointer-down, with click support for keyboard/assistive activation. Keyboard repeats cannot reclaim superseded movement, and key-up still clears a hold after focus enters a form field. Diagnostics show `controls: games11`.
 
 Games13 uses the entire TFT: no title, FPS/target overlay or control legend is drawn in Platformer. Stars extend into the former header, and brown checkerboard earth fills the ground through the bottom edge. FPS, frame timing, profiling and HTTP/WebSocket telemetry continue; phone metrics remain visible. Debug and Pong retain their overlays. Full-frame paints now send 115,200 bytes rather than 81,600, increasing display-transfer work.
+
+**Debug UI** on `/play` toggles a 56×56 FPS column chart at (172,12), inset 12 pixels from the top/right edges. It shows the latest 26 one-second samples, newest at the right, with a 0–40 FPS height scale (taller values clamp). Green is ≥30 FPS, orange ≥25 and red below 25. Zero FPS is a one-pixel red baseline. It defaults off after reboot, follows the device state across open controller pages, and works through both transports. Samples continue while hidden; game restart resets history. The toggle is temporary and does not write flash settings.
+
+The shared chart model is `src/FpsGraph.h`. Platformer composites it into the stripe buffer. While stationary, only its rectangle is recomposed for history/toggle changes; hiding restores the actual scene underneath. Those overlay-only writes are counted separately as `overlayPaints` and do not increment scene FPS or scene-paint timing totals. Debug/Pong also support the overlay through the shared game host. API commands use `debugUi: true|false`; telemetry includes `debugUi`, `fpsGraphSamples` and `fpsGraphFps`.
+
+Chart checks from the repo root:
+
+```sh
+c++ -std=c++11 -Wall -Wextra -pedantic tests/live/test_fps_graph.cpp -o /tmp/fps-graph-test
+/tmp/fps-graph-test
+c++ -std=c++11 -Wall -Wextra -pedantic -Itests/live/stubs -Isrc tests/live/test_platformer_overlay.cpp -o /tmp/platformer-overlay-test
+/tmp/platformer-overlay-test
+python3 tests/live/test_debug_ui.py --host 192.168.0.27
+```
+
+The hardware check takes over the game and leaves Debug UI enabled.

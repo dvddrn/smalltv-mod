@@ -3,9 +3,11 @@
 static const char LIVE_UI[] PROGMEM = R"LIVEHTML(<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111916"><title>GeekTV Play Lab</title>
 <style>
 :root{color-scheme:dark;font:16px system-ui,sans-serif;background:#111916;color:#ecf6ef}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}input,textarea,select,#platform-input-debug{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}main{max-width:540px;padding:24px;margin:auto}header{display:flex;justify-content:space-between;align-items:center}a{color:#a8f2c6}h1{font-size:2.2rem;letter-spacing:-1px;margin:28px 0 8px}p{color:#aabcb1;line-height:1.5}.pad{position:relative;aspect-ratio:1.45;background:#1e2e25;border:1px solid #47634e;border-radius:20px;touch-action:none;overflow:hidden;user-select:none;display:grid;place-items:center;color:#8ca996;margin:22px 0;outline-offset:4px}.cursor{position:absolute;width:20px;height:20px;background:#a8f2c6;border-radius:4px;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}.row [data-platform]{touch-action:none;user-select:none;-webkit-touch-callout:none;min-height:80px;font-size:1.3rem}.row [aria-pressed=true]{background:#a8f2c6;color:#111916}.pad span{pointer-events:none}.row{display:flex;gap:10px;margin:14px 0}button,input{font:inherit;border-radius:12px;padding:13px;border:1px solid #45644f;min-width:0}button{cursor:pointer;background:#283f31;color:#edf9f0}button.primary{background:#a8f2c6;color:#142c1e;font-weight:700}button:disabled{opacity:.5;cursor:wait}.row>*{flex:1}input{background:#1e2e25;color:white;width:100%}label{display:block;margin:20px 0 8px}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{padding:16px;background:#1e2e25;border-radius:14px}.metric strong{font-size:1.6rem;display:block}.metric span{font-size:.85rem;color:#aabcb1}.small{font-size:.85rem}#status{min-height:48px}button:focus-visible,input:focus-visible,.pad:focus-visible{outline:2px solid #a8f2c6;outline-offset:3px}@media(max-width:370px){main{padding:16px}.row{flex-wrap:wrap}.row button{font-size:.9rem}}
+.toggle{display:flex;align-items:center;gap:10px;margin:16px 0}.toggle input{width:20px;height:20px;flex:none;margin:0;padding:0;accent-color:#a8f2c6}
 </style></head><body><main><header><b>geektv / play lab</b><a href="/">Device settings</a></header><h1>A tiny screen.<br>A live connection.</h1><p id="instructions">Drag to move the green square. The yellow ball runs on the GeekMagic itself.</p>
 <label for="game">Game</label><select id="game" style="font:inherit;padding:12px;width:100%;background:#1e2e25;color:white;border-radius:12px"><option value="debug">Debug</option><option value="pong">Pong</option><option value="platformer">Platformer</option></select><p id="score" hidden></p>
 <label for="transport">Control connection</label><select id="transport" style="font:inherit;padding:12px;width:100%;background:#1e2e25;color:white;border-radius:12px"><option value="ws">WebSocket</option><option value="http">HTTP (comparison)</option></select><p id="connection" role="status">Connecting…</p>
+<label class="toggle"><input type="checkbox" id="debug-ui">Debug UI</label>
 <div class="row"><button class="primary" id="start">Start demo</button><button id="stop">Exit demo</button></div>
 <div class="pad" id="pad" tabindex="0" role="application" aria-label="Move the square: drag here or use arrow keys"><span>Drag here · or use arrow keys</span><div class="cursor" id="cursor"></div></div>
 <div id="platform-controls" hidden><div class="row"><button type="button" data-platform="left" aria-label="Walk left" aria-pressed="false">◀</button><button type="button" data-platform="right" aria-label="Walk right" aria-pressed="false">▶</button><button type="button" data-platform="jump" aria-label="Jump" aria-pressed="false">Jump</button></div><p class="small">Hold an arrow to walk. Tap Jump, or use keyboard arrows and Space.</p></div>
@@ -16,7 +18,7 @@ static const char LIVE_UI[] PROGMEM = R"LIVEHTML(<!doctype html><html lang="en">
 <div class="metrics"><div class="metric"><strong id="fps">—</strong><span>Device render FPS</span></div><div class="metric"><strong id="draw">—</strong><span>Mean draw time</span></div><div class="metric"><strong id="p50">—</strong><span>Render-ack RTT · p50</span></div><div class="metric"><strong id="p95">—</strong><span>Render-ack RTT · p95</span></div></div>
 <div class="row"><button id="bench">Run 30-second benchmark</button><button id="download">Save results</button></div><p class="small">RTT includes Wi-Fi, command processing, display writes and the return trip. WebSocket keeps one connection open and pushes statistics once a second. It is not touch-to-photon latency. Rendering targets 30 FPS; Platformer counts scene paints (0 when still). The panel scanout is not measured. Only one command is in flight; old drag positions are replaced, never queued.</p><p class="small">Served directly by your GeekMagic. Your Mac can be off.</p>
 </main><script>
-const $=id=>document.getElementById(id);let active=false,busy=false,pending=null,seq=0,drag=false,x=120,y=140,benchmark=null,samples=[],errors=0,lastStats={},deviceStart={},deviceEnd={},report=null,commandTimer=null;
+const $=id=>document.getElementById(id);let debugUiPending=null;let active=false,busy=false,pending=null,seq=0,drag=false,x=120,y=140,benchmark=null,samples=[],errors=0,lastStats={},deviceStart={},deviceEnd={},report=null,commandTimer=null;
 // The controller is a touch surface; keep native selection/callouts for the
 // editable caption and copyable diagnostics only.
 for(const type of ['selectstart','contextmenu'])document.addEventListener(type,e=>{
@@ -25,7 +27,7 @@ for(const type of ['selectstart','contextmenu'])document.addEventListener(type,e
 });
 function cursor(){ $('cursor').style.left=(gameMode==='pong'?8:(x-16)/208*100)+'%';$('cursor').style.top=((y-65)/139*100)+'%'; }
 function percentile(values,p){const a=[...values].sort((a,b)=>a-b);return a.length?a[Math.ceil(a.length*p)-1]:null;}
-function metrics(s){lastStats=s;if(s.game&&s.game!==gameMode){gameMode=s.game;gameUI();if(gameMode==='platformer')platformJump=Number(s.jumpSeq)||0;}if(s.game==='platformer'){syncPlatformJump(s.jumpSeq,Boolean(flight));platformDiagnostics(s);}if(s.game==='pong')$('score').textContent=`You ${s.you} : ${s.cpu} CPU${s.finished?(s.you>=7?' · You win!':' · CPU wins!'):''}`;$('fps').textContent=Number(s.renderProfile?.sceneFps ?? s.recentFps ?? s.fps ?? 0).toFixed(1);$('draw').textContent=(Number(s.renderProfile ? s.renderProfile.paintUs/Math.max(1,s.renderProfile.scenePaints) : s.meanDrawUs||0)/1000).toFixed(2)+' ms';const r=samples.map(s=>s.rttMs);$('p50').textContent=r.length?percentile(r,.5).toFixed(1)+' ms':'—';$('p95').textContent=r.length?percentile(r,.95).toFixed(1)+' ms':'—';}
+function metrics(s){lastStats=s;if(debugUiPending===null)$('debug-ui').checked=Boolean(s.debugUi);if(s.game&&s.game!==gameMode){gameMode=s.game;gameUI();if(gameMode==='platformer')platformJump=Number(s.jumpSeq)||0;}if(s.game==='platformer'){syncPlatformJump(s.jumpSeq,Boolean(flight));platformDiagnostics(s);}if(s.game==='pong')$('score').textContent=`You ${s.you} : ${s.cpu} CPU${s.finished?(s.you>=7?' · You win!':' · CPU wins!'):''}`;$('fps').textContent=Number(s.renderProfile?.sceneFps ?? s.recentFps ?? s.fps ?? 0).toFixed(1);$('draw').textContent=(Number(s.renderProfile ? s.renderProfile.paintUs/Math.max(1,s.renderProfile.scenePaints) : s.meanDrawUs||0)/1000).toFixed(2)+' ms';const r=samples.map(s=>s.rttMs);$('p50').textContent=r.length?percentile(r,.5).toFixed(1)+' ms':'—';$('p95').textContent=r.length?percentile(r,.95).toFixed(1)+' ms':'—';}
 let gameMode='debug';
 function gameUI(){const pong=gameMode==='pong',platform=gameMode==='platformer';
 $('game').value=gameMode;$('instructions').textContent=platform?'Walk through a tiny star-lit world. Hold left or right, and jump onto the platforms.':pong?'You are the green paddle on the left. Drag up and down to return the ball. First to 7 wins.':'Drag to move the green square. The yellow ball runs on the GeekMagic itself.';
@@ -34,6 +36,10 @@ $('pad').hidden=platform;$('platform-controls').hidden=!platform;$('platform-inp
 $('start').textContent=platform?'Restart demo':pong?'New game':'Start demo';$('stop').textContent=pong?'Exit game':'Exit demo';
 $('pad').setAttribute('aria-label',pong?'Move paddle: drag up and down or use arrow keys':'Move the square: drag here or use arrow keys');$('pad').querySelector('span').textContent=pong?'Drag up / down':'Drag here · or use arrow keys';$('cursor').style.width=pong?'8px':'20px';$('cursor').style.height=pong?'40px':'20px';cursor();releasePlatform();}
 $('game').onchange=async()=>{if(busy||benchmark){$('game').value=gameMode;return;}const selected=$('game').value;pending=null;drag=false;releasePlatform(true);const result=await send({active:true,game:selected,restart:true,x,y,move:0,jumpSeq:0});if(result){gameMode=result.game;gameUI();$('status').textContent=gameMode==='platformer'?'Ready. Hold an arrow to walk, and tap Jump.':gameMode==='pong'?'Game on. First to 7 wins.':'Debug mode ready.';}else $('game').value=gameMode;};
+$('debug-ui').onchange=()=>{
+ if(benchmark){$('debug-ui').checked=Boolean(lastStats.debugUi);return;}
+ debugUiPending=$('debug-ui').checked;pump();
+};
 let transportMode='ws';
 let socket=null,ready=false,reconnectTimer=null,flight=null,generation=0;
 function connection(text){$('connection').textContent=text;}
@@ -77,7 +83,15 @@ async function request(body){
   active=s.active;metrics(s);return s;
 }
 async function send(body){if(busy)return;busy=true;try{return await request(body);}catch(e){errors++;$('status').textContent='Connection error: '+e.message;return null;}finally{busy=false;}}
-async function pump(){if(busy||!active)return;
+async function pump(){if(busy)return;
+if(debugUiPending!==null){
+ const wanted=debugUiPending,body={debugUi:wanted};
+ if(active&&gameMode==='platformer'){const input=nextPlatformInput(performance.now());if(input)Object.assign(body,input);}
+ const result=await send(body);
+ if(debugUiPending===wanted){debugUiPending=null;$('debug-ui').checked=Boolean((result||lastStats).debugUi);}
+ return;
+}
+if(!active)return;
 if(gameMode==='platformer'){const input=nextPlatformInput(performance.now());if(input)pending=input;}
 if(!pending)return;const p=pending;pending=null;await send(p);}
 setInterval(pump,50);
@@ -87,7 +101,7 @@ $('pad').addEventListener('keydown',e=>{if(!active||benchmark||!['ArrowLeft','Ar
 $('start').onclick=async()=>{if(busy||benchmark)return;pending=null;releasePlatform(true);const s=await send({active:true,game:gameMode,restart:gameMode!=='debug',x,y,move:0,jumpSeq:0,reset:true});if(s)$('status').textContent=gameMode==='platformer'?'Ready. Walk and jump with the controls below.':gameMode==='pong'?'Game on. Move up and down to return the ball.':'Live. Move your finger and watch the screen.';};
 $('stop').onclick=async()=>{if(busy||benchmark)return;pending=null;releasePlatform();const s=await send({active:false});if(s)$('status').textContent='Demo stopped. Previous display mode restored.';};
 $('caption').onclick=async()=>{if(busy||benchmark)return;const text=$('text').value;if(/[^\x20-\x7e]/.test(text)){$('status').textContent='Use English letters, numbers and punctuation.';return;}const s=await send({active:true,text});if(s)$('status').textContent='Caption replaced immediately.';};
-function lock(value){['start','stop','caption','bench','transport','game'].forEach(id=>$(id).disabled=value);}
+function lock(value){['start','stop','caption','bench','transport','game','debug-ui'].forEach(id=>$(id).disabled=value);}
 $('bench').onclick=async()=>{if(busy||benchmark)return;pending=null;lock(true);const start=await send({active:true,game:'debug',reset:true,x:120,y:140});if(!start){lock(false);return;}samples=[];errors=0;deviceStart=start;const t0=performance.now();benchmark={start:t0};$('status').textContent='Benchmark running for 30 seconds. Leave this tab visible.';let next=t0;while(performance.now()-t0<30000){const elapsed=performance.now()-t0;const angle=elapsed/1000;await send({x:Math.round(120+95*Math.sin(angle*2)),y:Math.round(134+60*Math.cos(angle*2))});next+=50;await new Promise(r=>setTimeout(r,Math.max(0,next-performance.now())));if(performance.now()-next>50)next=performance.now();}const finish=performance.now();try{const r=await fetch('/api/live',{signal:AbortSignal.timeout(4000)});if(!r.ok)throw Error('Final stats unavailable');deviceEnd=await r.json();metrics(deviceEnd);}catch(e){errors++;deviceEnd=lastStats;}const rtts=samples.map(s=>s.rttMs);report={createdAt:new Date().toISOString(),durationMs:finish-t0,transport:$('transport').value+'; one command in flight; nominal 20 Hz',latencyDefinition:'Browser POST start to acknowledgement after display writes; not photon latency',visibility:document.visibilityState,errors,commands:samples.length,p50Ms:percentile(rtts,.5),p95Ms:percentile(rtts,.95),deviceStart,deviceEnd,samples:[...samples]};benchmark=null;lock(false);$('status').textContent=`Finished: ${samples.length} commands, ${errors} errors. Save results to compare runs.`;};
 $('download').onclick=()=>{const data=report||{createdAt:new Date().toISOString(),device:lastStats,samples,errors};const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='geektv-benchmark.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 async function poll(){if(busy||benchmark||$('transport').value==='ws')return;busy=true;try{const r=await fetch('/api/live',{signal:AbortSignal.timeout(4000)});if(!r.ok)throw Error('Display unavailable');const s=await r.json();active=s.active;metrics(s);}catch(e){$('status').textContent=e.message;}finally{busy=false;}}setInterval(poll,2000);
@@ -99,7 +113,7 @@ function platformDiagnostics(state){
  if(state)platformDevice=state;
  const output=document.getElementById('platform-input-debug');if(!output)return;
  const held=[...platformKeys,...[...platformPointers.values()].map(p=>p.action)];
- output.textContent=JSON.stringify({controls:'games12',held,requestedMove:platformSnapshot().move,
+ output.textContent=JSON.stringify({controls:'games14',held,requestedMove:platformSnapshot().move,
   receivedMove:platformDevice.inputMove,inputAgeMs:platformDevice.inputAgeMs,
   playerX:platformDevice.playerX,velocityX:platformDevice.velocityX},null,2);
 }

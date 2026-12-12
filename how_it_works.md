@@ -1,6 +1,6 @@
 # How GeekTV Play Lab works
 
-This document describes the code currently in this workspace and installed as **3.17.0-geektv-games13** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
+This document describes the code currently in this workspace and installed as **3.17.0-geektv-games14** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
 
 ## 1. The whole system
 
@@ -553,3 +553,16 @@ Platformer now owns the full 240×240 TFT. `LiveDemo.cpp` no longer draws its ti
 A frame produced by the actual renderer was inspected using a host graphics shim; it covers all 57,600 pixels and shows no title/FPS/legend. The full-frame transfer is 115,200 RGB565 bytes, about 41% more pixels than the previous 240×170 scene, so moving scenes cost more display-transfer time. No full framebuffer is allocated. The archived firmware/checksum is `firmware/geektv-games13/` in the workspace.
 
 Hardware verification for games13 passed movement, jumping, grounded state, input expiry, input validation and switching Debug/Pong/Platformer. A five-second continuous-scrolling sample after warm-up measured 16.74 scenery FPS, with ~9.19 ms terrain generation, ~2.56 ms object overlays, ~38.39 ms display transfer and ~3.80 ms explicit yields per paint. FPS, recent FPS, paint count/rate and draw-time fields remained populated without an on-device overlay. Raw results are archived beside the games13 binary as `benchmark.json`.
+
+
+## 25. Optional on-device FPS history (games14)
+
+The `/play` page's **Debug UI** checkbox sends a boolean `debugUi` through the same HTTP/WebSocket command path as the game controls. It can be set while idle without starting the game. The command validates type before applying any changes; telemetry echoes the authoritative device state. All open pages follow it, except while a local toggle is awaiting acknowledgement. Checkbox changes wait for an in-flight command rather than being dropped while a direction is held; the latest requested value wins. The option defaults off at boot, is transient and does not write settings flash.
+
+`src/FpsGraph.h` owns a fixed 26-float ring buffer and the chart's RGB565 pixel composition. The shared host records roughly once per second, including while hidden. Platformer samples its existing scene-paint FPS; Debug/Pong sample recent render-call FPS. New samples enter at the right, moving history left. The square is 56×56 pixels at x=172,y=12, leaving 12 pixels to the right/top edges. Its inner 52×52 plot uses two-pixel columns. Heights use a 0–40 FPS scale, clamped above 40. Color thresholds use the original float sample: ≥30 green, ≥25 orange, otherwise red. A zero sample is a one-pixel red baseline. Game restart or statistics reset clears history while preserving the enabled option.
+
+For Platformer, the chart is composited into the existing row bands after scene objects, so scenery cannot erase it. A moving scene paints normally. A stationary scene only recomposes the chart rectangle when graph history or visibility changes, including restoring the stars/sky when hiding it. These overlay-only paints are tracked as `renderProfile.overlayPaints`; they do not increment `scenePaints`, scene FPS or the per-scene timing totals. This avoids a self-generated FPS signal caused by the chart's own refreshes. The overall render-call counters still account for host activity. Debug/Pong draw the same square through the common host and redraw their normal layout when it is hidden.
+
+The shared API adds `debugUi`, `fpsGraphSamples` and `fpsGraphFps` telemetry. Native tests cover exact color thresholds, ring-buffer rollover, plot clipping, tinted composition, hiding/restoring different scene poses, and idle graph updates producing zero scene FPS. The hardware test covers idle toggling, stationary graph updates, hiding without restarting, boolean validation and switching games. The firmware archive/checksum is `firmware/geektv-games14/` in the workspace.
+
+Games14 verification passed the native threshold/ring tests, tinted pixel restoration tests and idle scene-FPS isolation tests, along with the existing controller tests and JavaScript syntax/generated-header checks. On hardware, the option was toggled while idle, samples refreshed without incrementing scene paints, hiding preserved a non-default player position, invalid types were rejected and all three games accepted the setting. The live browser checkbox disabled the device overlay, then enabled it while Right input was held; the player advanced to x≈183 and telemetry confirmed `debugUi: true`. Build usage: 518,111 bytes application flash and 38,772 bytes static RAM.
