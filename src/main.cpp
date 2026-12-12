@@ -16,6 +16,7 @@
 #include "Net.h"
 #include "Gfx.h"
 #include "WebPortal.h"
+#include "LiveDemo.h"
 #include "OtaUpdate.h"
 #include "Mode.h"
 #include "Clock.h"
@@ -157,6 +158,7 @@ bool appCarouselHasPage(const Settings& s) {
 static Settings g_settings;
 static String   g_resetReason;        // why the chip last reset (diagnostics)
 static bool     g_safeMode = false;   // last reset was an exception -> don't re-enter the crash
+bool appLiveAvailable() { return !g_safeMode && netMode() != NET_AP; }
 static char     g_epcStr[16] = "";
 static char     g_addrStr[16] = "";
 static int g_lastBr = -1;        // last effective brightness written (-1 = none yet)
@@ -541,6 +543,13 @@ void loop() {
   // (night override / auto-brightness / manual level).
   clockService(g_settings);
   appApplyBrightness();
+
+  // Transient session: saved mode stays unchanged; AP and crash recovery win.
+  if (liveActive()) {
+    liveService();
+    delay(0);
+    return;
+  }
 
 #if WITH_THEME
   // The settings saves that ThemeMode::service() only asks for, made here at

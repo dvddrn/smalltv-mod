@@ -1,4 +1,7 @@
 #include "WebPortal.h"
+#include "LiveDemo.h"
+#include "liveui.h"
+extern bool appLiveAvailable();
 #include "Platform.h"
 #include "WebGuard.h"
 #include "DigestAuth.h"
@@ -914,6 +917,43 @@ static void handleNotify() {
 }
 #endif
 
+// Interactive demo: acknowledge only after the display write finishes.
+static void handleLivePage() {
+  if (!requireAuth()) return;
+  server.sendHeader("Cache-Control", "no-store");
+  server.send_P(200, "text/html", LIVE_UI);
+}
+static void handleLiveStatus() {
+  if (!requireAuth()) return;
+  JsonDocument doc; liveStats(doc.to<JsonObject>()); sendJson(doc);
+}
+static void handleLiveInput() {
+  if (!requireAuth()) return;
+  if (!appLiveAvailable()) { server.send(503, "text/plain", "Live mode unavailable in setup or crash recovery"); return; }
+  const uint32_t received = micros();
+  if (!server.hasArg("plain") || server.arg("plain").length() > 256) { server.send(400, "text/plain", "Expected a small JSON command"); return; }
+  JsonDocument cmd;
+  if (deserializeJson(cmd, server.arg("plain"))) { server.send(400, "text/plain", "Invalid JSON"); return; }
+  if ((!cmd["x"].isNull() && !cmd["x"].is<int>()) || (!cmd["y"].isNull() && !cmd["y"].is<int>()) ||
+      (!cmd["text"].isNull() && !cmd["text"].is<const char*>()) ||
+      (!cmd["active"].isNull() && !cmd["active"].is<bool>())) { server.send(400, "text/plain", "Invalid command fields"); return; }
+  const bool wasActive = liveActive();
+  if (!cmd["active"].isNull()) liveSetEnabled(cmd["active"].as<bool>());
+  if (liveActive()) {
+    if (!wasActive) appRelease();
+    if (!cmd["x"].isNull() && !cmd["y"].isNull()) liveSetPosition(cmd["x"], cmd["y"]);
+    if (cmd["text"].is<const char*>()) liveSetText(cmd["text"].as<const char*>());
+    if (cmd["reset"].as<bool>()) liveResetStats();
+    liveRender();
+  } else if (wasActive) appInvalidate();
+  const uint32_t receiveToDrawUs = micros()-received;
+  JsonDocument reply; auto out = reply.to<JsonObject>(); liveStats(out);
+  out["seq"] = cmd["seq"].as<uint32_t>();
+  out["receiveToDrawUs"] = receiveToDrawUs;
+  out["rendered"] = liveActive();
+  sendJson(reply);
+}
+
 // ---- OTA ------------------------------------------------------------------
 #if defined(SMALLTV_FAMILY_ESP8266)
 // The core's updater asks for one buffer in one piece and gives up if the
@@ -1047,6 +1087,9 @@ void webPortalBegin(Settings& settings) {
   themeWebBegin(server, settings, requireAuth, guardAllowed, loginOk, uploadInProgress);
 #endif
   server.on("/", HTTP_GET, handleRoot);
+  server.on("/play", HTTP_GET, handleLivePage);
+  server.on("/api/live", HTTP_GET, handleLiveStatus);
+  server.on("/api/live", HTTP_POST, handleLiveInput);
   server.on("/api/config", HTTP_GET, handleGetConfig);
   server.on("/api/config", HTTP_POST, handlePostConfig);
   server.on("/api/status", HTTP_GET, handleStatus);
