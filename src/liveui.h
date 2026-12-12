@@ -2,13 +2,14 @@
 #include <Arduino.h>
 static const char LIVE_UI[] PROGMEM = R"LIVEHTML(<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111916"><title>GeekTV Play Lab</title>
 <style>
-:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#111916;color:#ecf6ef}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}main{max-width:540px;padding:24px;margin:auto}header{display:flex;justify-content:space-between;align-items:center}a{color:#a8f2c6}h1{font-size:2.2rem;letter-spacing:-1px;margin:28px 0 8px}p{color:#aabcb1;line-height:1.5}.pad{position:relative;aspect-ratio:1.45;background:#1e2e25;border:1px solid #47634e;border-radius:20px;touch-action:none;overflow:hidden;user-select:none;display:grid;place-items:center;color:#8ca996;margin:22px 0;outline-offset:4px}.cursor{position:absolute;width:20px;height:20px;background:#a8f2c6;border-radius:4px;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}.row [data-platform]{touch-action:none;user-select:none;min-height:80px;font-size:1.3rem}.row [aria-pressed=true]{background:#a8f2c6;color:#111916}.pad span{pointer-events:none}.row{display:flex;gap:10px;margin:14px 0}button,input{font:inherit;border-radius:12px;padding:13px;border:1px solid #45644f;min-width:0}button{cursor:pointer;background:#283f31;color:#edf9f0}button.primary{background:#a8f2c6;color:#142c1e;font-weight:700}button:disabled{opacity:.5;cursor:wait}.row>*{flex:1}input{background:#1e2e25;color:white;width:100%}label{display:block;margin:20px 0 8px}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{padding:16px;background:#1e2e25;border-radius:14px}.metric strong{font-size:1.6rem;display:block}.metric span{font-size:.85rem;color:#aabcb1}.small{font-size:.85rem}#status{min-height:48px}button:focus-visible,input:focus-visible,.pad:focus-visible{outline:2px solid #a8f2c6;outline-offset:3px}@media(max-width:370px){main{padding:16px}.row{flex-wrap:wrap}.row button{font-size:.9rem}}
+:root{color-scheme:dark;font:16px system-ui,sans-serif;background:#111916;color:#ecf6ef}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}main{max-width:540px;padding:24px;margin:auto}header{display:flex;justify-content:space-between;align-items:center}a{color:#a8f2c6}h1{font-size:2.2rem;letter-spacing:-1px;margin:28px 0 8px}p{color:#aabcb1;line-height:1.5}.pad{position:relative;aspect-ratio:1.45;background:#1e2e25;border:1px solid #47634e;border-radius:20px;touch-action:none;overflow:hidden;user-select:none;display:grid;place-items:center;color:#8ca996;margin:22px 0;outline-offset:4px}.cursor{position:absolute;width:20px;height:20px;background:#a8f2c6;border-radius:4px;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none}.row [data-platform]{touch-action:none;user-select:none;-webkit-touch-callout:none;min-height:80px;font-size:1.3rem}.row [aria-pressed=true]{background:#a8f2c6;color:#111916}.pad span{pointer-events:none}.row{display:flex;gap:10px;margin:14px 0}button,input{font:inherit;border-radius:12px;padding:13px;border:1px solid #45644f;min-width:0}button{cursor:pointer;background:#283f31;color:#edf9f0}button.primary{background:#a8f2c6;color:#142c1e;font-weight:700}button:disabled{opacity:.5;cursor:wait}.row>*{flex:1}input{background:#1e2e25;color:white;width:100%}label{display:block;margin:20px 0 8px}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}.metric{padding:16px;background:#1e2e25;border-radius:14px}.metric strong{font-size:1.6rem;display:block}.metric span{font-size:.85rem;color:#aabcb1}.small{font-size:.85rem}#status{min-height:48px}button:focus-visible,input:focus-visible,.pad:focus-visible{outline:2px solid #a8f2c6;outline-offset:3px}@media(max-width:370px){main{padding:16px}.row{flex-wrap:wrap}.row button{font-size:.9rem}}
 </style></head><body><main><header><b>geektv / play lab</b><a href="/">Device settings</a></header><h1>A tiny screen.<br>A live connection.</h1><p id="instructions">Drag to move the green square. The yellow ball runs on the GeekMagic itself.</p>
 <label for="game">Game</label><select id="game" style="font:inherit;padding:12px;width:100%;background:#1e2e25;color:white;border-radius:12px"><option value="debug">Debug</option><option value="pong">Pong</option><option value="platformer">Platformer</option></select><p id="score" hidden></p>
 <label for="transport">Control connection</label><select id="transport" style="font:inherit;padding:12px;width:100%;background:#1e2e25;color:white;border-radius:12px"><option value="ws">WebSocket</option><option value="http">HTTP (comparison)</option></select><p id="connection" role="status">Connecting…</p>
 <div class="row"><button class="primary" id="start">Start demo</button><button id="stop">Exit demo</button></div>
 <div class="pad" id="pad" tabindex="0" role="application" aria-label="Move the square: drag here or use arrow keys"><span>Drag here · or use arrow keys</span><div class="cursor" id="cursor"></div></div>
 <div id="platform-controls" hidden><div class="row"><button type="button" data-platform="left" aria-label="Walk left" aria-pressed="false">◀</button><button type="button" data-platform="right" aria-label="Walk right" aria-pressed="false">▶</button><button type="button" data-platform="jump" aria-label="Jump" aria-pressed="false">Jump</button></div><p class="small">Hold an arrow to walk. Tap Jump, or use keyboard arrows and Space.</p></div>
+<details id="platform-input-details" hidden><summary>Input diagnostics</summary><pre id="platform-input-debug" style="white-space:pre-wrap"></pre></details>
 <section id="caption-controls"><label for="text">Live caption (replaces immediately)</label><div class="row"><input id="text" maxlength="32" value="Hello, tiny world!" aria-label="Live caption"><button id="caption">Show</button></div>
 </section><p id="status" role="status" aria-live="polite">Start the demo to take over the screen.</p>
 <div class="metrics"><div class="metric"><strong id="fps">—</strong><span>Device render FPS</span></div><div class="metric"><strong id="draw">—</strong><span>Mean draw time</span></div><div class="metric"><strong id="p50">—</strong><span>Render-ack RTT · p50</span></div><div class="metric"><strong id="p95">—</strong><span>Render-ack RTT · p95</span></div></div>
@@ -17,12 +18,12 @@ static const char LIVE_UI[] PROGMEM = R"LIVEHTML(<!doctype html><html lang="en">
 const $=id=>document.getElementById(id);let active=false,busy=false,pending=null,seq=0,drag=false,x=120,y=140,benchmark=null,samples=[],errors=0,lastStats={},deviceStart={},deviceEnd={},report=null,commandTimer=null;
 function cursor(){ $('cursor').style.left=(gameMode==='pong'?8:(x-16)/208*100)+'%';$('cursor').style.top=((y-65)/139*100)+'%'; }
 function percentile(values,p){const a=[...values].sort((a,b)=>a-b);return a.length?a[Math.ceil(a.length*p)-1]:null;}
-function metrics(s){lastStats=s;if(s.game&&s.game!==gameMode){gameMode=s.game;gameUI();if(gameMode==='platformer')platformJump=Number(s.jumpSeq)||0;}if(s.game==='platformer')syncPlatformJump(s.jumpSeq,Boolean(flight));if(s.game==='pong')$('score').textContent=`You ${s.you} : ${s.cpu} CPU${s.finished?(s.you>=7?' · You win!':' · CPU wins!'):''}`;$('fps').textContent=Number(s.renderProfile?.sceneFps ?? s.recentFps ?? s.fps ?? 0).toFixed(1);$('draw').textContent=(Number(s.renderProfile ? s.renderProfile.paintUs/Math.max(1,s.renderProfile.scenePaints) : s.meanDrawUs||0)/1000).toFixed(2)+' ms';const r=samples.map(s=>s.rttMs);$('p50').textContent=r.length?percentile(r,.5).toFixed(1)+' ms':'—';$('p95').textContent=r.length?percentile(r,.95).toFixed(1)+' ms':'—';}
+function metrics(s){lastStats=s;if(s.game&&s.game!==gameMode){gameMode=s.game;gameUI();if(gameMode==='platformer')platformJump=Number(s.jumpSeq)||0;}if(s.game==='platformer'){syncPlatformJump(s.jumpSeq,Boolean(flight));platformDiagnostics(s);}if(s.game==='pong')$('score').textContent=`You ${s.you} : ${s.cpu} CPU${s.finished?(s.you>=7?' · You win!':' · CPU wins!'):''}`;$('fps').textContent=Number(s.renderProfile?.sceneFps ?? s.recentFps ?? s.fps ?? 0).toFixed(1);$('draw').textContent=(Number(s.renderProfile ? s.renderProfile.paintUs/Math.max(1,s.renderProfile.scenePaints) : s.meanDrawUs||0)/1000).toFixed(2)+' ms';const r=samples.map(s=>s.rttMs);$('p50').textContent=r.length?percentile(r,.5).toFixed(1)+' ms':'—';$('p95').textContent=r.length?percentile(r,.95).toFixed(1)+' ms':'—';}
 let gameMode='debug';
 function gameUI(){const pong=gameMode==='pong',platform=gameMode==='platformer';
 $('game').value=gameMode;$('instructions').textContent=platform?'Walk through a tiny star-lit world. Hold left or right, and jump onto the platforms.':pong?'You are the green paddle on the left. Drag up and down to return the ball. First to 7 wins.':'Drag to move the green square. The yellow ball runs on the GeekMagic itself.';
 $('caption-controls').hidden=pong||platform;$('score').hidden=!pong;$('bench').hidden=pong||platform;
-$('pad').hidden=platform;$('platform-controls').hidden=!platform;
+$('pad').hidden=platform;$('platform-controls').hidden=!platform;$('platform-input-details').hidden=!platform;
 $('start').textContent=platform?'Restart demo':pong?'New game':'Start demo';$('stop').textContent=pong?'Exit game':'Exit demo';
 $('pad').setAttribute('aria-label',pong?'Move paddle: drag up and down or use arrow keys':'Move the square: drag here or use arrow keys');$('pad').querySelector('span').textContent=pong?'Drag up / down':'Drag here · or use arrow keys';$('cursor').style.width=pong?'8px':'20px';$('cursor').style.height=pong?'40px':'20px';cursor();releasePlatform();}
 $('game').onchange=async()=>{if(busy||benchmark){$('game').value=gameMode;return;}const selected=$('game').value;pending=null;drag=false;releasePlatform(true);const result=await send({active:true,game:selected,restart:true,x,y,move:0,jumpSeq:0});if(result){gameMode=result.game;gameUI();$('status').textContent=gameMode==='platformer'?'Ready. Hold an arrow to walk, and tap Jump.':gameMode==='pong'?'Game on. First to 7 wins.':'Debug mode ready.';}else $('game').value=gameMode;};
@@ -86,8 +87,16 @@ async function poll(){if(busy||benchmark||$('transport').value==='ws')return;bus
 // Send changes plus held-direction heartbeats. Idle pages must not send neutral
 // snapshots: another open controller may be actively driving the device.
 const platformKeys=new Set(),platformPointers=new Map();
-let platformJump=0,lastPlatformSend=0,platformChanged=false;
-function platformSnapshot(){const held=new Set([...platformKeys,...platformPointers.values()]);return {move:Number(held.has('right'))-Number(held.has('left')),jumpSeq:platformJump};}
+let platformJump=0,lastPlatformSend=0,platformChanged=false,platformDevice={};
+function platformDiagnostics(state){
+ if(state)platformDevice=state;
+ const output=document.getElementById('platform-input-debug');if(!output)return;
+ const held=[...platformKeys,...[...platformPointers.values()].map(p=>p.action)];
+ output.textContent=JSON.stringify({controls:'games10',held,requestedMove:platformSnapshot().move,
+  receivedMove:platformDevice.inputMove,inputAgeMs:platformDevice.inputAgeMs,
+  playerX:platformDevice.playerX,velocityX:platformDevice.velocityX},null,2);
+}
+function platformSnapshot(){const held=new Set([...platformKeys,...[...platformPointers.values()].map(p=>p.action)]);return {move:Number(held.has('right'))-Number(held.has('left')),jumpSeq:platformJump};}
 function syncPlatformJump(sequence,inFlight=false){
  // An idle viewer follows the device counter without sending an input packet.
  // Do not replace a local jump that is queued, held, or awaiting acknowledgement.
@@ -96,21 +105,35 @@ function syncPlatformJump(sequence,inFlight=false){
 function nextPlatformInput(now){
  const state=platformSnapshot();
  if(!platformChanged&&(state.move===0||now-lastPlatformSend<100))return null;
- platformChanged=false;lastPlatformSend=now;return state;
+ platformChanged=false;lastPlatformSend=now;platformDiagnostics();return state;
 }
 function releasePlatform(resetSequence=false){
  const wasMoving=platformSnapshot().move!==0;
  platformKeys.clear();platformPointers.clear();
  if(wasMoving)platformChanged=true;
  if(resetSequence){platformJump=0;platformChanged=false;}
- document.querySelectorAll('[data-platform]').forEach(b=>b.setAttribute('aria-pressed','false'));
+ document.querySelectorAll('[data-platform]').forEach(b=>b.setAttribute('aria-pressed','false'));platformDiagnostics();
+}
+function refreshPlatformButtons(){
+ const held=new Set([...platformKeys,...[...platformPointers.values()].map(p=>p.action)]);
+ document.querySelectorAll('[data-platform]').forEach(b=>b.setAttribute('aria-pressed',String(held.has(b.dataset.platform))));platformDiagnostics();
 }
 function platformPress(action){if(action==='jump')platformJump=(platformJump+1)>>>0;platformChanged=true;}
 for(const button of document.querySelectorAll('[data-platform]')){
- button.addEventListener('pointerdown',e=>{e.preventDefault();if(!active||gameMode!=='platformer')return;button.setPointerCapture(e.pointerId);platformPointers.set(e.pointerId,button.dataset.platform);platformPress(button.dataset.platform);button.setAttribute('aria-pressed','true');});
+ button.addEventListener('pointerdown',e=>{
+  e.preventDefault();if(!active||gameMode!=='platformer')return;
+  // A new primary pointer starts with no other active pointers of its type.
+  // Recover from a lost terminal event after a long hold; preserve real
+  // secondary touches (direction + Jump) and other input-device types.
+  if(e.isPrimary)for(const [id,p] of platformPointers)if(p.type===e.pointerType)platformPointers.delete(id);
+  platformPointers.set(e.pointerId,{action:button.dataset.platform,type:e.pointerType});
+  platformPress(button.dataset.platform);refreshPlatformButtons();
+  try{button.setPointerCapture(e.pointerId);}catch{} // input still works if capture is unavailable
+ });
+ button.addEventListener('contextmenu',e=>e.preventDefault());
  // A delayed lost-capture event from a previous button must not release a
  // newer touch that reused the same pointer ID on a different button.
- const up=e=>{if(platformPointers.get(e.pointerId)===button.dataset.platform){platformPointers.delete(e.pointerId);platformChanged=true;}button.setAttribute('aria-pressed','false');};
+ const up=e=>{if(platformPointers.get(e.pointerId)?.action===button.dataset.platform){platformPointers.delete(e.pointerId);platformChanged=true;}refreshPlatformButtons();};
  for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,up);
 }
 function platformKey(e,down){if(gameMode!=='platformer'||!active||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const action={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',' ':'jump'}[e.key];if(!action)return;e.preventDefault();if(down){if(!platformKeys.has(action))platformPress(action);platformKeys.add(action);}else if(platformKeys.delete(action))platformChanged=true;}

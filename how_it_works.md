@@ -1,6 +1,6 @@
 # How GeekTV Play Lab works
 
-This document describes the code currently in this workspace and installed as **3.17.0-geektv-games9** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
+This document describes the code currently in this workspace and installed as **3.17.0-geektv-games10** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
 
 ## 1. The whole system
 
@@ -510,3 +510,18 @@ The touch release handler also checks which button owns a pointer before deletin
 Reload every open `/play` page after this update, including phones and Mac tabs. Firmware OTA does not replace JavaScript that is already running in an existing browser page. Old pages retain the old neutral-heartbeat behavior until reloaded or closed. The build remains OTA-capable and is archived in `firmware/geektv-games9/` in the workspace.
 
 Hardware verification for games9 left the updated Mac controller open and idle, confirmed input age kept increasing (no unwanted neutral packets), walked to x=2200, reversed left to x≈2093, then verified jumping and release/expiry. Unit tests cover the two-page controller logic and delayed touch events; the firmware build, generated HTML synchronization and JavaScript syntax checks passed.
+
+
+## 22. Recovering a missing long-press release (games10)
+
+The edge lockup was reported again after games9. The initial device snapshot was x=2200, vx=0, inputMove=0, grounded=true; no new phone direction packets were captured during the initial observation window. That snapshot alone cannot establish what happened in the phone browser. The previous idle-viewer fix therefore should not be treated as confirmation of the original report's exact cause.
+
+A regression test exposed another matching input failure: start Right, omit its release/cancel entirely, then start Left with a new primary touch ID. The old code kept Right in its pointer map, so Left and Right cancelled to move=0. At x=2200, Right alone also cannot advance outward. Jump remains independent, producing the reported combination of symptoms. The test failed with move=0 against the games9 controls.
+
+Games10 records each pointer's action and device type. On a fresh primary pointer, it discards stale pointers of the same type before adding the new one. The browser's primary-pointer definition establishes that this new pointer started with no other active pointers of that type. Actual secondary fingers still retain simultaneous direction/Jump. Different input device types remain independent. See [the PointerEvent primary-pointer documentation](https://developer.mozilla.org/en-US/docs/Web/API/PointerEvent/isPrimary). This is a recovery path for an omitted terminal event, not just for a delayed event on the wrong button (games9's fix).
+
+The controls also suppress context menus and Safari touch callouts on long holds, refresh pressed visuals from actual held state, and continue registering input even if pointer capture is unavailable. Regression tests cover missing Right release followed by primary Left, missing Right release followed by primary Jump, and genuine secondary-finger Jump preserving Right. The existing idle-viewer, delayed capture-loss and jump-counter tests continue to pass.
+
+The optional **Input diagnostics** panel under the controls displays the controls revision, client-held actions, requested horizontal axis, last received device axis, input age, world position and velocity. This makes the next phone reproduction distinguish client input state from transport/device/physics problems. The fields update on local input and device telemetry; the panel does not add control packets. Reloading `/play` is required to load games10 in a page that is already open. The firmware archive is `firmware/geektv-games10/` in the workspace.
+
+Games10 browser verification used a real 28-second Right-button hold to reach x=2200, followed by a 2.5-second Left-button hold that returned the player to x≈1978. Jump incremented the device counter. The expanded diagnostics showed `controls: games10` and the matching device position. This verifies the desktop browser path and the new synthetic missing-release tests; a direct capture of the reporting phone’s omitted event was not obtained.

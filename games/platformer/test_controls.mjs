@@ -9,15 +9,16 @@ function controller(){
   dataset:{platform:action},handlers:{},setAttribute(){},setPointerCapture(){},
   addEventListener(name,fn){this.handlers[name]=fn;}
  };
- const events={},windowEvents={};
+ const events={},windowEvents={},output={textContent:""};
  const context=vm.createContext({active:true,gameMode:'platformer',
-  document:{querySelectorAll:()=>Object.values(buttons),addEventListener:(name,fn)=>events[name]=fn,hidden:false},
+  document:{getElementById:id=>id==='platform-input-debug'?output:null,querySelectorAll:()=>Object.values(buttons),addEventListener:(name,fn)=>events[name]=fn,hidden:false},
   window:{addEventListener:(name,fn)=>windowEvents[name]=fn}
  });
  vm.runInContext(source,context);
  return {
   next:now=>JSON.parse(JSON.stringify(vm.runInContext(`nextPlatformInput(${now})`,context))),
-  touch:(action,name,id)=>buttons[action].handlers[name]({pointerId:id,preventDefault(){}}),
+  touch:(action,name,id,extra={})=>buttons[action].handlers[name]({pointerId:id,pointerType:'touch',preventDefault(){},...extra}),
+  diagnostics:()=>JSON.parse(output.textContent),
   blur:()=>windowEvents.blur(),
   sync:(sequence,inFlight=false)=>vm.runInContext(`syncPlatformJump(${sequence},${inFlight})`,context),
   key:(key,down)=>events[down?'keydown':'keyup']({key,target:{tagName:'BODY'},preventDefault(){}})
@@ -74,4 +75,18 @@ viewer.touch('left','pointerdown',1);assert.deepEqual(viewer.next(6010),{move:-1
 viewer.touch('jump','pointerdown',2);viewer.sync(17);assert.equal(viewer.next(6020).jumpSeq,18);
 viewer.touch('jump','pointerup',2);viewer.touch('left','pointerup',1);viewer.next(6030);
 viewer.sync(19,true);viewer.touch('right','pointerdown',3);assert.equal(viewer.next(6040).jumpSeq,18);
-console.log('Platformer controls: idle viewers, touch direction changes, multitouch jump, cancellation, blur and keyboard repeat passed.');
+// A browser may omit the release/cancel after a long hold. Its next PRIMARY
+// touch proves that no old touch remains active. A ghost Right must not cancel
+// a new Left at the world edge, or unexpectedly move during a new Jump.
+const recovery=controller();
+recovery.touch('right','pointerdown',10,{isPrimary:true});assert.equal(recovery.next(0).move,1);
+// Intentionally no pointerup/cancel for pointer 10.
+recovery.touch('left','pointerdown',11,{isPrimary:true});assert.equal(recovery.next(25000).move,-1);assert.deepEqual(recovery.diagnostics().held,['left']);
+recovery.touch('left','pointerup',11);assert.equal(recovery.next(25010).move,0);
+recovery.touch('right','pointerdown',12,{isPrimary:true});recovery.next(25100);
+// A real secondary touch must preserve the direction for simultaneous Jump.
+recovery.touch('jump','pointerdown',13,{isPrimary:false});assert.equal(recovery.next(25110).move,1);
+recovery.touch('jump','pointerup',13);recovery.next(25120);
+// Both old fingers have actually lifted, but the browser omitted Right's end.
+recovery.touch('jump','pointerdown',14,{isPrimary:true});assert.equal(recovery.next(26000).move,0);
+console.log('Platformer controls: idle viewers, touch direction changes, multitouch jump, cancellation, blur, keyboard repeat and lost-release recovery passed.');
