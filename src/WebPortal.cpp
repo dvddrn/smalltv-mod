@@ -1,6 +1,9 @@
 #include "WebPortal.h"
 #include "LiveDemo.h"
 #include "liveui.h"
+#ifdef GEEKTV_WEBSOCKETS
+#include <WebSocketsServer.h>
+#endif
 extern bool appLiveAvailable();
 #include "Platform.h"
 #include "WebGuard.h"
@@ -927,16 +930,13 @@ static void handleLiveStatus() {
   if (!requireAuth()) return;
   JsonDocument doc; liveStats(doc.to<JsonObject>()); sendJson(doc);
 }
-static void handleLiveInput() {
-  if (!requireAuth()) return;
-  if (!appLiveAvailable()) { server.send(503, "text/plain", "Live mode unavailable in setup or crash recovery"); return; }
+// Shared command semantics keep HTTP and WebSocket comparisons equivalent.
+static const char* applyLiveCommand(JsonDocument& cmd, JsonDocument& reply) {
+  if (!appLiveAvailable()) return "Live mode unavailable in setup or crash recovery";
   const uint32_t received = micros();
-  if (!server.hasArg("plain") || server.arg("plain").length() > 256) { server.send(400, "text/plain", "Expected a small JSON command"); return; }
-  JsonDocument cmd;
-  if (deserializeJson(cmd, server.arg("plain"))) { server.send(400, "text/plain", "Invalid JSON"); return; }
   if ((!cmd["x"].isNull() && !cmd["x"].is<int>()) || (!cmd["y"].isNull() && !cmd["y"].is<int>()) ||
       (!cmd["text"].isNull() && !cmd["text"].is<const char*>()) ||
-      (!cmd["active"].isNull() && !cmd["active"].is<bool>())) { server.send(400, "text/plain", "Invalid command fields"); return; }
+      (!cmd["active"].isNull() && !cmd["active"].is<bool>())) return "Invalid command fields";
   const bool wasActive = liveActive();
   if (!cmd["active"].isNull()) liveSetEnabled(cmd["active"].as<bool>());
   if (liveActive()) {
@@ -947,12 +947,83 @@ static void handleLiveInput() {
     liveRender();
   } else if (wasActive) appInvalidate();
   const uint32_t receiveToDrawUs = micros()-received;
-  JsonDocument reply; auto out = reply.to<JsonObject>(); liveStats(out);
+  auto out = reply.to<JsonObject>(); liveStats(out);
   out["seq"] = cmd["seq"].as<uint32_t>();
   out["receiveToDrawUs"] = receiveToDrawUs;
   out["rendered"] = liveActive();
+  return nullptr;
+}
+static void handleLiveInput() {
+  if (!requireAuth()) return;
+  if (!server.hasArg("plain") || server.arg("plain").length() > 256) { server.send(400, "text/plain", "Expected a small JSON command"); return; }
+  JsonDocument cmd, reply;
+  if (deserializeJson(cmd, server.arg("plain"))) { server.send(400, "text/plain", "Invalid JSON"); return; }
+  const char* error = applyLiveCommand(cmd, reply);
+  if (error) { server.send(appLiveAvailable() ? 400 : 503, "text/plain", error); return; }
   sendJson(reply);
 }
+#ifdef GEEKTV_WEBSOCKETS
+static WebSocketsServer liveSocket(81);
+static bool wsAuthorized[2] = {false, false};
+static bool wsConnected[2] = {false, false};
+static uint32_t wsConnectedAt[2] = {0, 0};
+static String wsPassword;
+static uint32_t wsTelemetryAt = 0;
+struct LiveTicket { String value; uint32_t issued = 0; };
+static LiveTicket wsTickets[2];
+static uint8_t wsNextTicket = 0;
+static void handleLiveTicket() {
+  if (!requireAuth()) return;
+  // Ticket is returned only through the guarded HTTP origin and is single-use.
+  auto& t = wsTickets[wsNextTicket++ % 2];
+  char value[33];
+  snprintf(value, sizeof(value), "%08lx%08lx%08lx%08lx", (unsigned long)ESP.random(), (unsigned long)ESP.random(), (unsigned long)ESP.random(), (unsigned long)ESP.random());
+  t.value = value; t.issued = millis();
+  server.sendHeader("Cache-Control", "no-store");
+  JsonDocument reply; reply["ticket"] = t.value; reply["port"] = 81; sendJson(reply);
+}
+static void wsSend(uint8_t client, JsonDocument& doc) {
+  String payload; serializeJson(doc, payload); liveSocket.sendTXT(client, payload);
+}
+static void onLiveSocket(uint8_t client, WStype_t type, uint8_t* payload, size_t length) {
+  if (client >= 2) return;
+  if (type == WStype_CONNECTED) { wsConnected[client] = true; wsAuthorized[client] = false; wsConnectedAt[client] = millis(); return; }
+  if (type == WStype_DISCONNECTED) { wsConnected[client] = false; wsAuthorized[client] = false; return; }
+  if (type == WStype_PING || type == WStype_PONG) return;
+  if (type != WStype_TEXT || length > 256) { liveSocket.disconnect(client); return; }
+  JsonDocument cmd, reply;
+  if (deserializeJson(cmd, payload, length)) { reply["error"] = "Invalid JSON"; wsSend(client, reply); return; }
+  if (!wsAuthorized[client]) {
+    const char* ticket = cmd["ticket"] | "";
+    for (auto& t : wsTickets) {
+      if (t.value.length() && t.value == ticket && millis()-t.issued < 30000) {
+        t.value = ""; wsAuthorized[client] = true; break;
+      }
+    }
+    if (!wsAuthorized[client]) { liveSocket.disconnect(client); return; }
+    reply["event"] = "ready"; wsSend(client, reply); return;
+  }
+  const char* error = applyLiveCommand(cmd, reply);
+  if (error) { reply["error"] = error; reply["seq"] = cmd["seq"].as<uint32_t>(); }
+  else reply["event"] = "ack";
+  wsSend(client, reply);
+}
+static void liveSocketLoop() {
+  if (wsPassword != S->auth.pass) {
+    wsPassword = S->auth.pass; liveSocket.disconnect();
+    for (auto& t : wsTickets) t.value = "";
+    for (auto& allowed : wsAuthorized) allowed = false;
+  }
+  liveSocket.loop();
+  for (uint8_t i=0; i<2; ++i)
+    if (wsConnected[i] && !wsAuthorized[i] && millis()-wsConnectedAt[i] > 5000) liveSocket.disconnect(i);
+  if (millis()-wsTelemetryAt >= 1000) {
+    wsTelemetryAt = millis();
+    JsonDocument doc; liveStats(doc.to<JsonObject>()); doc["event"] = "stats";
+    for (uint8_t i=0; i<2; ++i) if (wsAuthorized[i]) wsSend(i, doc);
+  }
+}
+#endif
 
 // ---- OTA ------------------------------------------------------------------
 #if defined(SMALLTV_FAMILY_ESP8266)
@@ -1088,6 +1159,12 @@ void webPortalBegin(Settings& settings) {
 #endif
   server.on("/", HTTP_GET, handleRoot);
   server.on("/play", HTTP_GET, handleLivePage);
+#ifdef GEEKTV_WEBSOCKETS
+  server.on("/api/live-ticket", HTTP_POST, handleLiveTicket);
+  wsPassword = S->auth.pass;
+  liveSocket.begin(); liveSocket.onEvent(onLiveSocket);
+  liveSocket.enableHeartbeat(15000, 3000, 2);
+#endif
   server.on("/api/live", HTTP_GET, handleLiveStatus);
   server.on("/api/live", HTTP_POST, handleLiveInput);
   server.on("/api/config", HTTP_GET, handleGetConfig);
@@ -1140,6 +1217,9 @@ void webPortalBegin(Settings& settings) {
 }
 
 void webPortalLoop() {
+#ifdef GEEKTV_WEBSOCKETS
+  liveSocketLoop();
+#endif
 #if defined(SMALLTV_FAMILY_ESP8266)
   // A new Digest key when millis() wraps (49.7 days), before the next request is
   // served: the nonce's time stamp repeats after a wrap, and with the old key a

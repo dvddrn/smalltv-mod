@@ -1,6 +1,6 @@
 # How GeekTV Play Lab works
 
-This document describes the code currently in this workspace and installed as **3.17.0-geektv-live3** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
+This document describes the code currently in this workspace and installed as **3.17.0-geektv-live4** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
 
 ## 1. The whole system
 
@@ -389,3 +389,38 @@ The live2 image is archived in `firmware/geektv-live2/`. The prior live1 image r
 ## 15. IP-only idle screen (live3)
 
 When the selected ticker mode has no configured tickers and no allocation error, `TickerMode::render()` clears the screen to black and draws only the IP address in white. It uses the existing centered-text helper for horizontal placement and `(TFT_HEIGHT - GFX_FONT_H * size) / 2` for vertical placement. The maximum text scale is 2 (a 16-pixel font cell). The actual “No memory” error path remains intact. This is the ordinary idle mode seen after networking at boot; the live graphics demo remains an explicit transient override. The live3 binary is archived in `firmware/geektv-live3/`.
+
+## 16. WebSocket transport (live4)
+
+The preceding HTTP walkthrough describes the original implementation, which remains available through the transport selector. In live4 the page defaults to WebSocket controls. HTTP still serves `/play`, settings, firmware updates, and the fallback control API.
+
+### Connection and authentication
+
+The page first sends `POST /api/live-ticket` on port 80. This route uses the existing HTTP authentication and origin/Host guards, returns `Cache-Control: no-store`, and supplies a random single-use ticket with a 30-second validity period. Two ticket slots are kept in RAM. The page then opens `ws://<device-host>:81/live` and sends `{"ticket":"..."}` as its first text message. The device consumes the ticket and replies `{"event":"ready"}`. Commands are rejected until authorization. Tickets and connections are cleared if the configured device password changes.
+
+The server uses pinned `links2004/WebSockets @ 2.7.0`, compiled only for the `geektv_live` environment via `GEEKTV_WEBSOCKETS`. It supports at most two socket clients, with a 512-byte library frame limit and a 256-byte application message limit. Unauthenticated clients are disconnected after five seconds. Fragmented/binary commands are unsupported. Ping/pong handles liveness; the server sends heartbeat pings after 15 seconds, with a three-second pong timeout and two missed-pong allowance. This is plain LAN WebSocket, not encrypted WSS.
+
+The ticket protects the separate socket port from bypassing the existing web login: a foreign browser origin cannot read a ticket, and a password-protected device requires its normal HTTP login to get one. Possession of a ticket authorizes a socket; avoid exposing ticket values in logs or URLs. A socket disconnect does not exit the demo or reset absolute coordinates. Future held-button game controls would need a separate release-on-disconnect policy.
+
+### Commands, acknowledgement and telemetry
+
+After readiness, commands use the same JSON fields as HTTP, including `seq`. `applyLiveCommand()` is shared by both transports, with the same render-before-ack ordering. Socket acknowledgements add `"event":"ack"`; validation errors return `error` and the command sequence. The device also pushes `"event":"stats"` snapshots once a second to authorized clients, so the browser stops HTTP statistics polling in WebSocket mode. Telemetry and acknowledgements are distinguished by event type and sequence.
+
+The browser keeps one command promise outstanding, resolves it only for the matching acknowledgement, and maintains the existing latest-position pending slot. It closes the socket on a four-second acknowledgement timeout. On disconnect it drops pending movement, rejects any outstanding command, reconnects after 1.5 seconds and obtains a fresh ticket. Failed connection/ticket attempts retry after 2.5 seconds. Commands are not automatically replayed. Browser RTT begins when sending the command, after connection/authentication, and ends after decoding the acknowledgement. It excludes reconnect and initial handshake time. Periodic telemetry does not create latency samples.
+
+The transport selector can switch between HTTP and WebSocket while idle. Switching clears pending movement and browser samples, and closes the unused socket. The benchmark disables transport changes during its run and records the selected transport. Both modes retain the nominal 20 Hz input cadence, making the comparison primarily about transport costs rather than different input throttling.
+
+### Testing
+
+`tools/benchmark_websocket.py` requires Python `websockets`. It obtains a ticket, authenticates, checks invalid coordinate types and clamping, then sends a nominal 20 Hz workload for 30 seconds. It saves raw RTT samples and counts pushed telemetry. Run it from the repository root:
+
+```sh
+python3 -m pip install websockets
+python3 tools/benchmark_websocket.py --host 192.168.0.27
+```
+
+Compare with `tools/benchmark_live.py` under similar network conditions and without other controlling clients. Use the phone's selector and benchmark button to compare that phone's actual browser path. WebSocket RTT can still include Wi-Fi stalls and cooperative-loop delays; it is not a measurement of physical LCD scanout.
+
+In live4 the shared receive-to-draw timer starts after JSON parsing (and after HTTP authentication or WebSocket authorization), just before command validation. RTT is the more useful end-to-end software measurement. The WebSocket connection supports absolute position/caption state only; no held-button state is currently implemented.
+
+Initial live4 hardware comparison (sequential 30-second Mac tests, not a controlled radio experiment): WebSocket acknowledged 483 commands with median RTT 14.00 ms and p95 125.66 ms, plus 30 telemetry messages. HTTP acknowledged 570 commands without errors, median RTT 35.42 ms and p95 59.95 ms. WebSocket reduced typical RTT in this run but had worse tail latency and throughput; do not conclude it is universally faster. Repeat tests on the phone and across multiple runs before tuning the transport. Hardware authorization tests also rejected foreign-origin ticket requests, unauthenticated commands and consumed-ticket replay, and passed fresh-ticket reconnect, ping/pong and telemetry checks (`tools/test_websocket.py`).
