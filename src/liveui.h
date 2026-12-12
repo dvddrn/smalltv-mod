@@ -9,6 +9,7 @@ static const char LIVE_UI[] PROGMEM = R"LIVEHTML(<!doctype html><html lang="en">
 <div class="row"><button class="primary" id="start">Start demo</button><button id="stop">Exit demo</button></div>
 <div class="pad" id="pad" tabindex="0" role="application" aria-label="Move the square: drag here or use arrow keys"><span>Drag here · or use arrow keys</span><div class="cursor" id="cursor"></div></div>
 <div id="platform-controls" hidden><div class="row"><button type="button" data-platform="left" aria-label="Walk left" aria-pressed="false">◀</button><button type="button" data-platform="right" aria-label="Walk right" aria-pressed="false">▶</button><button type="button" data-platform="jump" aria-label="Jump" aria-pressed="false">Jump</button></div><p class="small">Hold an arrow to walk. Tap Jump, or use keyboard arrows and Space.</p></div>
+<button type="button" class="small" id="platform-release" hidden>Release controls</button>
 <details id="platform-input-details" hidden><summary>Input diagnostics</summary><pre id="platform-input-debug" style="white-space:pre-wrap"></pre></details>
 <section id="caption-controls"><label for="text">Live caption (replaces immediately)</label><div class="row"><input id="text" maxlength="32" value="Hello, tiny world!" aria-label="Live caption"><button id="caption">Show</button></div>
 </section><p id="status" role="status" aria-live="polite">Start the demo to take over the screen.</p>
@@ -23,7 +24,7 @@ let gameMode='debug';
 function gameUI(){const pong=gameMode==='pong',platform=gameMode==='platformer';
 $('game').value=gameMode;$('instructions').textContent=platform?'Walk through a tiny star-lit world. Hold left or right, and jump onto the platforms.':pong?'You are the green paddle on the left. Drag up and down to return the ball. First to 7 wins.':'Drag to move the green square. The yellow ball runs on the GeekMagic itself.';
 $('caption-controls').hidden=pong||platform;$('score').hidden=!pong;$('bench').hidden=pong||platform;
-$('pad').hidden=platform;$('platform-controls').hidden=!platform;$('platform-input-details').hidden=!platform;
+$('pad').hidden=platform;$('platform-controls').hidden=!platform;$('platform-input-details').hidden=!platform;$('platform-release').hidden=!platform;
 $('start').textContent=platform?'Restart demo':pong?'New game':'Start demo';$('stop').textContent=pong?'Exit game':'Exit demo';
 $('pad').setAttribute('aria-label',pong?'Move paddle: drag up and down or use arrow keys':'Move the square: drag here or use arrow keys');$('pad').querySelector('span').textContent=pong?'Drag up / down':'Drag here · or use arrow keys';$('cursor').style.width=pong?'8px':'20px';$('cursor').style.height=pong?'40px':'20px';cursor();releasePlatform();}
 $('game').onchange=async()=>{if(busy||benchmark){$('game').value=gameMode;return;}const selected=$('game').value;pending=null;drag=false;releasePlatform(true);const result=await send({active:true,game:selected,restart:true,x,y,move:0,jumpSeq:0});if(result){gameMode=result.game;gameUI();$('status').textContent=gameMode==='platformer'?'Ready. Hold an arrow to walk, and tap Jump.':gameMode==='pong'?'Game on. First to 7 wins.':'Debug mode ready.';}else $('game').value=gameMode;};
@@ -92,7 +93,7 @@ function platformDiagnostics(state){
  if(state)platformDevice=state;
  const output=document.getElementById('platform-input-debug');if(!output)return;
  const held=[...platformKeys,...[...platformPointers.values()].map(p=>p.action)];
- output.textContent=JSON.stringify({controls:'games10',held,requestedMove:platformSnapshot().move,
+ output.textContent=JSON.stringify({controls:'games11',held,requestedMove:platformSnapshot().move,
   receivedMove:platformDevice.inputMove,inputAgeMs:platformDevice.inputAgeMs,
   playerX:platformDevice.playerX,velocityX:platformDevice.velocityX},null,2);
 }
@@ -118,6 +119,14 @@ function refreshPlatformButtons(){
  const held=new Set([...platformKeys,...[...platformPointers.values()].map(p=>p.action)]);
  document.querySelectorAll('[data-platform]').forEach(b=>b.setAttribute('aria-pressed',String(held.has(b.dataset.platform))));platformDiagnostics();
 }
+// Only the newest horizontal press owns movement. Dropping superseded holds
+// means a missing release cannot trap the opposite arrow, and re-press/release
+// of the same arrow always returns to neutral. Jump remains independent.
+function replacePlatformDirection(){
+ platformKeys.delete('left');platformKeys.delete('right');
+ for(const [id,p] of platformPointers)if(p.action==='left'||p.action==='right')platformPointers.delete(id);
+}
+function platformReleaseControls(){releasePlatform();platformChanged=true;platformDiagnostics();}
 function platformPress(action){if(action==='jump')platformJump=(platformJump+1)>>>0;platformChanged=true;}
 for(const button of document.querySelectorAll('[data-platform]')){
  button.addEventListener('pointerdown',e=>{
@@ -126,6 +135,7 @@ for(const button of document.querySelectorAll('[data-platform]')){
   // Recover from a lost terminal event after a long hold; preserve real
   // secondary touches (direction + Jump) and other input-device types.
   if(e.isPrimary)for(const [id,p] of platformPointers)if(p.type===e.pointerType)platformPointers.delete(id);
+  if(button.dataset.platform!=='jump')replacePlatformDirection();
   platformPointers.set(e.pointerId,{action:button.dataset.platform,type:e.pointerType});
   platformPress(button.dataset.platform);refreshPlatformButtons();
   try{button.setPointerCapture(e.pointerId);}catch{} // input still works if capture is unavailable
@@ -136,7 +146,41 @@ for(const button of document.querySelectorAll('[data-platform]')){
  const up=e=>{if(platformPointers.get(e.pointerId)?.action===button.dataset.platform){platformPointers.delete(e.pointerId);platformChanged=true;}refreshPlatformButtons();};
  for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,up);
 }
-function platformKey(e,down){if(gameMode!=='platformer'||!active||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const action={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',' ':'jump'}[e.key];if(!action)return;e.preventDefault();if(down){if(!platformKeys.has(action))platformPress(action);platformKeys.add(action);}else if(platformKeys.delete(action))platformChanged=true;}
+// Listen above the buttons too: release can happen elsewhere when capture
+// fails, a finger moves off the control, or an overlay intercepts the event.
+function platformPointerEnd(e){
+ if(platformPointers.delete(e.pointerId)){platformChanged=true;refreshPlatformButtons();}
+}
+window.addEventListener('pointerup',platformPointerEnd,true);
+window.addEventListener('pointercancel',platformPointerEnd,true);
+function platformTouchEnd(e){
+ if(e.touches.length!==0)return;
+ let removed=false;
+ for(const [id,p] of platformPointers)if(p.type==='touch'){platformPointers.delete(id);removed=true;}
+ if(removed){platformChanged=true;refreshPlatformButtons();}
+}
+window.addEventListener('touchend',platformTouchEnd,{capture:true,passive:true});
+window.addEventListener('touchcancel',platformTouchEnd,{capture:true,passive:true});
+const platformReleaseButton=document.getElementById('platform-release');
+if(platformReleaseButton){
+ platformReleaseButton.addEventListener('pointerdown',e=>{e.preventDefault();platformReleaseControls();});
+ platformReleaseButton.addEventListener('click',platformReleaseControls); // keyboard / assistive activation
+}
+function platformKey(e,down){
+ if(gameMode!=='platformer'||!active)return;
+ const action={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',' ':'jump'}[e.key];
+ if(!action)return;
+ if(down&&(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)||e.repeat))return;
+ if(down&&e.target.tagName==='BUTTON'&&!e.target.dataset?.platform)return;
+ if(!down&&!platformKeys.has(action))return;
+ e.preventDefault();
+ if(down){
+  if(action!=='jump')replacePlatformDirection();
+  if(!platformKeys.has(action))platformPress(action);
+  platformKeys.add(action);
+ }else if(platformKeys.delete(action))platformChanged=true;
+ refreshPlatformButtons();
+}
 document.addEventListener('keydown',e=>platformKey(e,true));document.addEventListener('keyup',e=>platformKey(e,false));
 function platformReleaseOnBlur(){releasePlatform();}
 window.addEventListener('blur',platformReleaseOnBlur);document.addEventListener('visibilitychange',()=>{if(document.hidden)platformReleaseOnBlur();});

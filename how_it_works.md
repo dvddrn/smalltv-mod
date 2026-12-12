@@ -1,6 +1,6 @@
 # How GeekTV Play Lab works
 
-This document describes the code currently in this workspace and installed as **3.17.0-geektv-games10** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
+This document describes the code currently in this workspace and installed as **3.17.0-geektv-games11** on the GeekMagic SmallTV Ultra at **192.168.0.27**. It is an explanation of the implementation, including its limitations, rather than a description of a future design.
 
 ## 1. The whole system
 
@@ -525,3 +525,18 @@ The controls also suppress context menus and Safari touch callouts on long holds
 The optional **Input diagnostics** panel under the controls displays the controls revision, client-held actions, requested horizontal axis, last received device axis, input age, world position and velocity. This makes the next phone reproduction distinguish client input state from transport/device/physics problems. The fields update on local input and device telemetry; the panel does not add control packets. Reloading `/play` is required to load games10 in a page that is already open. The firmware archive is `firmware/geektv-games10/` in the workspace.
 
 Games10 browser verification used a real 28-second Right-button hold to reach x=2200, followed by a 2.5-second Left-button hold that returned the player to x≈1978. Jump incremented the device counter. The expanded diagnostics showed `controls: games10` and the matching device position. This verifies the desktop browser path and the new synthetic missing-release tests; a direct capture of the reporting phone’s omitted event was not obtained.
+
+
+## 23. Make a stuck direction recoverable without primary-pointer assumptions (games11)
+
+The controls could still stick after games10: its cleanup depended on the next press having `isPrimary=true`. A secondary touch can occur while another contact remains primary, and retaining old horizontal pointers meant a missed release could survive both opposite-arrow presses and re-pressing the same arrow. A new regression test held Right, omitted its release, pressed Right again with a different non-primary pointer ID, then released the new pointer. Games10 still returned move=1 because the first Right remained in the map. This test failed before the change with 1 instead of the expected 0.
+
+Games11 uses an explicit ownership rule for horizontal intent: **the latest new Left or Right press replaces every previous horizontal hold**, whether recorded as a pointer or keyboard action. Releasing it returns to neutral. It does not resume a superseded direction. Jump records are independent, preserving two-finger movement/jump. Thus both pressing the opposite arrow and re-pressing/releasing the same arrow can recover from a stale direction, regardless of browser primary-pointer flags. Genuine simultaneous left/right presses now use this latest-press rule rather than cancelling to zero.
+
+Window-level capturing pointer-up/cancel handlers release tracked pointers even when the button misses its own terminal event or pointer capture failed. Touch-end/cancel with no remaining physical touches clears touch pointer records, providing a second event stream for recovery. Keyboard autorepeat cannot revive an old direction that a newer touch superseded, and a key-up can clear a held key after focus has moved into an input/select. Global game keys leave ordinary buttons' native keyboard activation alone.
+
+**Release controls** provides an explicit local reset without restarting the game: clear all keys and pointers, clear pressed styling, and queue neutral input even if the local state was already empty. It responds immediately on pointer-down and also supports ordinary click activation. Idle pages still send no periodic neutral packets. An actively used second controller can still compete for the device; there is no server-side controller ownership protocol.
+
+The control tests cover non-primary Right re-press/release, non-primary Left overriding stale Right, old releases not cancelling a newer owner, capture failure with window-level release/cancel, all fingers lifting, explicit reset, stale keyboard holds, and key-up after form focus. Existing tests for idle viewers, independent Jump, delayed capture loss and jump-counter synchronization continue to pass. The diagnostic panel identifies the new page with `controls: games11`; reload `/play` after updating. The firmware archive is `firmware/geektv-games11/` in the workspace.
+
+Games11 hardware verification passed for movement, jumping, input expiry and game switching. Actual browser input moved x≈48 → 222 with Right and back to x≈119 with Left. Activating Release controls kept the current game/position, and diagnostics reported `controls: games11`, `held: []`, `requestedMove: 0`, `receivedMove: 0`. The synthetic stale non-primary re-press test failed against games10 before the fix and passed afterward.

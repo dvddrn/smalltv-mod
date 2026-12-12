@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync(new URL('./web_controls.js',import.meta.url),'utf8');
-function controller(){
+function controller(captureFails=false){
  const buttons={};
  for(const action of ['left','right','jump'])buttons[action]={
-  dataset:{platform:action},handlers:{},setAttribute(){},setPointerCapture(){},
+  dataset:{platform:action},handlers:{},setAttribute(){},setPointerCapture(){if(captureFails)throw Error('capture unavailable');},
   addEventListener(name,fn){this.handlers[name]=fn;}
  };
- const events={},windowEvents={},output={textContent:""};
+ const events={},windowEvents={},output={textContent:''},releaseButton={handlers:{},addEventListener(name,fn){this.handlers[name]=fn;}};
  const context=vm.createContext({active:true,gameMode:'platformer',
-  document:{getElementById:id=>id==='platform-input-debug'?output:null,querySelectorAll:()=>Object.values(buttons),addEventListener:(name,fn)=>events[name]=fn,hidden:false},
+  document:{getElementById:id=>id==='platform-input-debug'?output:id==='platform-release'?releaseButton:null,querySelectorAll:()=>Object.values(buttons),addEventListener:(name,fn)=>events[name]=fn,hidden:false},
   window:{addEventListener:(name,fn)=>windowEvents[name]=fn}
  });
  vm.runInContext(source,context);
@@ -19,11 +19,29 @@ function controller(){
   next:now=>JSON.parse(JSON.stringify(vm.runInContext(`nextPlatformInput(${now})`,context))),
   touch:(action,name,id,extra={})=>buttons[action].handlers[name]({pointerId:id,pointerType:'touch',preventDefault(){},...extra}),
   diagnostics:()=>JSON.parse(output.textContent),
+  outsideUp:id=>windowEvents.pointerup({pointerId:id}),
+  outsideCancel:id=>windowEvents.pointercancel({pointerId:id}),
+  allTouchesEnded:()=>windowEvents.touchend({touches:[]}),
+  release:()=>releaseButton.handlers.pointerdown({preventDefault(){}}),
+  releaseClick:()=>releaseButton.handlers.click(),
   blur:()=>windowEvents.blur(),
   sync:(sequence,inFlight=false)=>vm.runInContext(`syncPlatformJump(${sequence},${inFlight})`,context),
-  key:(key,down)=>events[down?'keydown':'keyup']({key,target:{tagName:'BODY'},preventDefault(){}})
+  key:(key,down,extra={})=>events[down?'keydown':'keyup']({key,target:{tagName:'BODY'},preventDefault(){},...extra})
  };
 }
+// Recovery must not depend on isPrimary. Browsers can report a fresh finger as
+// secondary while another contact (or a lost contact) is still primary.
+const stuck=controller();
+stuck.touch('right','pointerdown',100,{isPrimary:true});stuck.next(0);
+stuck.touch('right','pointerdown',101,{isPrimary:false});stuck.next(100);
+stuck.touch('right','pointerup',101);
+assert.equal(stuck.next(110).move,0,'re-pressing and releasing Right must clear stale Right');
+stuck.touch('right','pointerdown',102,{isPrimary:true});stuck.next(200);
+stuck.touch('left','pointerdown',103,{isPrimary:false});
+assert.equal(stuck.next(300).move,-1,'Left must override stale Right even without isPrimary');
+stuck.touch('right','pointerup',102);
+assert.equal(stuck.next(310),null,'old Right release must not cancel newer Left');
+stuck.touch('left','pointerup',103);assert.equal(stuck.next(320).move,0);
 const phone=controller(),viewer=controller();
 // An idle viewer must remain silent indefinitely, even while the game is active.
 for(let t=0;t<5000;t+=50)assert.equal(viewer.next(t),null);
@@ -48,13 +66,13 @@ assert.deepEqual(phone.next(3130),{move:-1,jumpSeq:1});
 phone.blur();
 assert.equal(phone.next(3140).move,0);
 assert.equal(phone.next(4000),null);
-// Both directions cancel, but releasing Right while holding Left restores Left.
+// The newest direction wins; releasing it stops rather than reviving an old hold.
 phone.touch('left','pointerdown',4);phone.touch('right','pointerdown',5);
-assert.equal(phone.next(4010).move,0);
+assert.equal(phone.next(4010).move,1);
 phone.touch('right','pointercancel',5);
-assert.equal(phone.next(4020).move,-1);
+assert.equal(phone.next(4020).move,0);
 phone.touch('left','lostpointercapture',4);
-assert.equal(phone.next(4030).move,0);
+assert.equal(phone.next(4030),null);
 // Late capture loss on Right must not erase a newer Left touch with the same ID.
 phone.touch('right','pointerdown',6);phone.next(4040);
 phone.touch('right','pointerup',6);phone.next(4050);
@@ -89,4 +107,28 @@ recovery.touch('jump','pointerdown',13,{isPrimary:false});assert.equal(recovery.
 recovery.touch('jump','pointerup',13);recovery.next(25120);
 // Both old fingers have actually lifted, but the browser omitted Right's end.
 recovery.touch('jump','pointerdown',14,{isPrimary:true});assert.equal(recovery.next(26000).move,0);
+// Global releases still work when capture failed or release missed the button.
+const fallback=controller(true);
+fallback.touch('right','pointerdown',30);assert.equal(fallback.next(0).move,1);
+fallback.outsideUp(30);assert.equal(fallback.next(10).move,0);
+fallback.touch('left','pointerdown',31);fallback.next(100);
+fallback.outsideCancel(31);assert.equal(fallback.next(110).move,0);
+fallback.touch('right','pointerdown',32);fallback.next(200);
+fallback.allTouchesEnded();assert.equal(fallback.next(210).move,0);
+// An explicit release is always a neutral packet, even if the local state was
+// already empty. It is the user's recovery path without restarting the game.
+fallback.touch('right','pointerdown',33);fallback.next(300);
+fallback.release();assert.equal(fallback.next(310).move,0);
+assert.equal(fallback.next(1000),null);
+fallback.releaseClick();assert.equal(fallback.next(1010).move,0);
+// Touch can override a stale keyboard hold; repeat from an old key cannot steal
+// movement back. Keyup must clear a held key even after focus enters a select.
+const keyboard=controller();
+keyboard.key('ArrowRight',true);keyboard.next(0);
+keyboard.touch('left','pointerdown',1);assert.equal(keyboard.next(10).move,-1);
+keyboard.key('ArrowRight',true,{repeat:true});assert.equal(keyboard.next(20),null);
+keyboard.touch('left','pointerup',1);assert.equal(keyboard.next(30).move,0);
+keyboard.key('ArrowRight',true);keyboard.next(100);
+keyboard.key('ArrowRight',false,{target:{tagName:'SELECT'}});assert.equal(keyboard.next(110).move,0);
+keyboard.key(' ',true,{target:{tagName:'BUTTON',dataset:{}}});assert.equal(keyboard.next(120),null);
 console.log('Platformer controls: idle viewers, touch direction changes, multitouch jump, cancellation, blur, keyboard repeat and lost-release recovery passed.');
