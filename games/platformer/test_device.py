@@ -13,7 +13,8 @@ assert s['game']=='platformer' and s['grounded']
 start=s['playerX'];deadline=time.monotonic()+1
 while time.monotonic()<deadline:s=command({'move':1,'jumpSeq':0});time.sleep(.08)
 assert s['playerX']>start+35,s
-s=command({'move':0,'jumpSeq':1});time.sleep(.15);s=status();assert not s['grounded'] and s['playerY']<165,s
+standing_y=s['playerY']
+s=command({'move':0,'jumpSeq':1});time.sleep(.15);s=status();assert not s['grounded'] and s['playerY']<standing_y-10,s
 # Input expiry stops movement without needing a release packet.
 command({'move':1,'jumpSeq':1});time.sleep(1);s=status();x=s['playerX'];time.sleep(.3);s=status();assert abs(s['playerX']-x)<1 and abs(s['velocityX'])<1,s
 try:command({'move':2});raise AssertionError('Invalid move accepted')

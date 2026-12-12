@@ -1,8 +1,9 @@
 #pragma once
 #include <Arduino.h>
+#include "Character.h"
 namespace platformer {
-// 12 x 16 source pixels at 2x: pink ears, a right-facing snout, rosy cheek,
-// red dress and black shoes. The last rows retain the two-frame walking pose.
+// 12 x 16 source pixels, sized by Character::pixelScale: pink ears, a right-facing snout, rosy
+// cheek, red dress and black shoes. The last rows retain the two-frame walking pose.
 static const char hero[16][13] PROGMEM = {
     "...P.P......", "...PPPPPP...", "..PPPWWPPPN.", "..PPPWEPPPNN", "..PPPPPPPPNN", "..PPCCPPPP..",
     "...PCPPMP...", "....PPPP....", "...RRRRR....", ".PPRRRRRPP..", "...RRRRRR...", "..RRRRRRR...",

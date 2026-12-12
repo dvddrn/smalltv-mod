@@ -8,7 +8,7 @@ using Screen = std::array<uint16_t, 240 * 240>;
 Screen selectivePixels = {}, referencePixels = {};
 Screen* target = &selectivePixels;
 int windowX, windowY, windowWidth, windowHeight, offset;
-uint64_t transferred = 0;
+uint64_t transferred = 0, solidGroundTransfers = 0;
 void gfxBlitRegionBegin(int x, int y, int w, int h) {
   assert(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 240 && y + h <= 240);
   windowX = x;
@@ -20,8 +20,13 @@ void gfxBlitRegionBegin(int x, int y, int w, int h) {
 void gfxBlitRow(uint16_t* row, uint32_t length) {
   assert(offset + int(length) <= windowWidth * windowHeight);
   transferred += length;
-  for (uint32_t i = 0; i < length; ++i, ++offset)
-    (*target)[(windowY + offset / windowWidth) * 240 + windowX + offset % windowWidth] = row[i];
+  for (uint32_t i = 0; i < length; ++i, ++offset) {
+    const int y = windowY + offset / windowWidth;
+    (*target)[y * 240 + windowX + offset % windowWidth] = row[i];
+    const int solidStart = (platformer::Simulation::ground + 4 + 3) / 4 * 4;
+    if (target == &selectivePixels && y >= solidStart)
+      ++solidGroundTransfers;
+  }
 }
 void gfxBlitEnd() {
   assert(offset == windowWidth * windowHeight);
@@ -62,7 +67,8 @@ int main() {
   // A facing-only change at exactly the same position must redraw the sprite.
   graph.setEnabled(false);
   selective.sim.x = reference.sim.x = 48;
-  selective.sim.y = reference.sim.y = 176;
+  selective.sim.y = reference.sim.y =
+      platformer::Simulation::ground - platformer::Simulation::height;
   selective.sim.walk = reference.sim.walk = 0;
   Screen rightFacing;
   for (bool right : {true, false, true}) {
@@ -77,10 +83,14 @@ int main() {
       rightFacing = selectivePixels;
     else {
       assert(selectivePixels != rightFacing);
-      for (int y = 0; y < 32; ++y)
-        for (int x = 0; x < 24; ++x)
-          assert(selectivePixels[(176 + y) * 240 + 48 + x] ==
-                 rightFacing[(176 + y) * 240 + 48 + 23 - x]);
+      const int top = int(selective.sim.y);
+      for (int y = 0; y < platformer::Character::height; ++y)
+        for (int x = 0; x < platformer::Character::width; ++x) {
+          const char pixel = platformer::heroPixel(x / platformer::Character::pixelScale,
+                                                   y / platformer::Character::pixelScale, false, 0);
+          if (pixel != '.')
+            assert(selectivePixels[(top + y) * 240 + 48 + x] == gfxTint(platformer::colour(pixel)));
+        }
     }
   }
   // Verify mirrored artwork independently of the full/partial renderer paths.
@@ -111,6 +121,20 @@ int main() {
     selective.draw(&graph);
     assert(selectivePixels == referencePixels);
   }
+  // The shortened earth band is a single color across the full screen.
+  // Its uniform interior must disappear from subsequent scrolling transfers.
+  graph.setEnabled(false);
+  selective.sim.y = platformer::Simulation::ground - platformer::Simulation::height;
+  target = &selectivePixels;
+  selective.invalidate();
+  selective.draw(&graph);
+  for (int y = platformer::Simulation::ground + 4; y < 240; ++y)
+    for (int x = 0; x < 240; ++x)
+      assert(selectivePixels[y * 240 + x] == gfxTint(0xa3a9));
+  solidGroundTransfers = 0;
+  selective.sim.x = 340;
+  selective.draw(&graph);
+  assert(solidGroundTransfers == 0);
   std::cout << scenes << " scenes match full redraw pixel-for-pixel; selective sent "
             << selectiveTotal << " vs " << uint64_t(scenes) * 57600 << " pixels; cache "
             << sizeof(platformer::TileHistory) << " bytes.\n";

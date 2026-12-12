@@ -122,7 +122,7 @@ public:
     uint32_t t = micros();
     // Correct each palette colour once, not once for every pixel.
     const uint16_t sky = gfxTint(SKY), ridge = gfxTint(HILL), grass = gfxTint(GRASS);
-    const uint16_t dirt0 = gfxTint(EARTH), dirt1 = gfxTint(EARTH_SHADE);
+    const uint16_t dirt0 = gfxTint(EARTH);
     const uint16_t cloud = gfxTint(CLOUD), sun = gfxTint(SUN);
     uint16_t palette[128] = {};
     for (char c : {'P', 'N', 'C', 'M', 'W', 'E', 'R', 'K'})
@@ -156,17 +156,8 @@ public:
           std::fill_n(row, width, ridge);
         else if (sy < Simulation::ground + 4)
           std::fill_n(row, width, grass);
-        else {
-          // Fill checkerboard runs; integer division once per row/run, not pixel.
-          int sx = 0, wx = camera + left;
-          const int parity = (sy - Simulation::ground) / 6;
-          while (sx < width) {
-            int run = std::min(12 - wx % 12, width - sx);
-            std::fill_n(row + sx, run, ((wx / 12 + parity) & 1) ? dirt1 : dirt0);
-            sx += run;
-            wx += run;
-          }
-        }
+        else
+          std::fill_n(row, width, dirt0);
         terrainTime += micros() - t;
         t = micros();
         // Composite sparse objects onto the row, rather than testing all objects per pixel.
@@ -202,12 +193,13 @@ public:
               row[sx - left] = (sy < p.y + 3 ? grass : dirt0);
           }
         int hy = sy - py;
-        if (hy >= 0 && hy < 32)
-          for (int hx = 0; hx < 24; ++hx) {
+        if (hy >= 0 && hy < Simulation::height)
+          for (int hx = 0; hx < Simulation::width; ++hx) {
             int sx = px + hx;
             if (sx < left || sx >= left + width)
               continue;
-            const char pixel = heroPixel(hx / 2, hy / 2, sim.facingRight, frame);
+            const char pixel = heroPixel(hx / Character::pixelScale, hy / Character::pixelScale,
+                                         sim.facingRight, frame);
             if (pixel != '.')
               row[sx - left] = palette[int(pixel)];
           }
@@ -294,7 +286,6 @@ private:
   static constexpr uint16_t HILL = 0x7e2d;
   static constexpr uint16_t GRASS = 0x96ad;
   static constexpr uint16_t EARTH = 0xa3a9;
-  static constexpr uint16_t EARTH_SHADE = 0x9327;
   static constexpr uint16_t CLOUD = 0xffff;
   static constexpr uint16_t SUN = 0xffb3;
 

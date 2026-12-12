@@ -21,11 +21,12 @@ def main():
 
     def walk(direction, seconds=.65, jump=0):
         deadline = time.monotonic() + seconds
-        state = None
         while time.monotonic() < deadline:
-            state = command({'move': direction, 'jumpSeq': jump})
+            command({'move': direction, 'jumpSeq': jump})
             time.sleep(.06)
-        return state
+        # An acknowledgement can arrive late; inspect the current device pose
+        # rather than returning the last input snapshot from earlier in the hold.
+        return command()
 
     state = command({'active': True, 'game': 'platformer', 'restart': True,
                      'move': 0, 'jumpSeq': 0})

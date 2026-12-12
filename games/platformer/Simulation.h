@@ -1,4 +1,5 @@
 #pragma once
+#include "Character.h"
 #include <math.h>
 #include <stdint.h>
 namespace platformer {
@@ -9,8 +10,8 @@ static const Platform platforms[] = {{240, 166, 72}, {410, 132, 64},  {650, 158,
                                      {950, 166, 80}, {1140, 132, 72}, {1460, 158, 100},
                                      {1800, 166, 80}};
 struct Simulation {
-  static constexpr int width = 24, height = 32, ground = 208;
-  float x = 48, y = 176, vx = 0, vy = 0;
+  static constexpr int width = Character::width, height = Character::height, ground = 217;
+  float x = 48, y = ground - height, vx = 0, vy = 0;
   bool grounded = true, facingRight = true;
   float coyote = .10f, buffer = 0, walk = 0;
   void reset() {
