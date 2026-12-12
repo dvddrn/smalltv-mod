@@ -87,7 +87,8 @@ void liveRender() {
   }
   if (fpsDirty) {
     char label[40];
-    if (recentFps > 0) snprintf(label, sizeof(label), "%.1f FPS / 30 target", double(recentFps));
+    const float displayFps=platformMode?platformGame.sceneFps():recentFps;
+    if (platformMode || displayFps > 0) snprintf(label, sizeof(label), "%.1f FPS / 30 target", double(displayFps));
     else snprintf(label, sizeof(label), "FPS measuring... / 30 target");
     g->fillRect(0, 32, 240, 16, C_BLACK);
     gfxDrawCentered(label, 34, 1, C_GRAY);
@@ -125,7 +126,7 @@ void liveStats(JsonObject out) {
   out["lastDrawUs"] = lastDraw; out["meanDrawUs"] = frames ? double(totalDraw)/frames : 0;
   out["maxDrawUs"] = maxDraw; out["maxFrameGapMs"] = maxGap;
   out["game"] = platformMode ? "platformer" : pongMode ? "pong" : "debug";
-  if(platformMode){out["playerX"]=platformGame.sim.x;out["playerY"]=platformGame.sim.y;out["grounded"]=platformGame.sim.grounded;out["velocityX"]=platformGame.sim.vx;out["jumpSeq"]=platformGame.jumpSequence();}
+  if(platformMode){platformGame.profile(out["renderProfile"].to<JsonObject>());out["playerX"]=platformGame.sim.x;out["playerY"]=platformGame.sim.y;out["grounded"]=platformGame.sim.grounded;out["velocityX"]=platformGame.sim.vx;out["jumpSeq"]=platformGame.jumpSequence();}
   if (pongMode) { out["you"]=pong.you; out["cpu"]=pong.opponent; out["finished"]=pong.finished; out["paddleY"]=pong.player; out["ballX"]=pong.bx; out["ballY"]=pong.by; }
   out["heap"] = ESP.getFreeHeap(); out["x"] = x; out["y"] = y;
 }

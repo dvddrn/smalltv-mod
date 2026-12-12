@@ -1,0 +1,84 @@
+{
+  "baseline": {
+    "seconds": 10.281345915980637,
+    "commands": 22,
+    "framesPerSecond": 7.878345954112779,
+    "scenePaintsPerSecond": 7.683818893517402,
+    "positionDelta": 663.5283000000001,
+    "meanMsPerPaint": {
+      "terrainUs": 88.05317721518988,
+      "objectsUs": 3.1881772151898735,
+      "transferUs": 27.28312658227848,
+      "yieldUs": 4.646392405063291
+    },
+    "end": {
+      "active": true,
+      "frames": 102,
+      "elapsedMs": 12927,
+      "fps": 7.890462,
+      "recentFps": 7.575758,
+      "lastDrawUs": 123437,
+      "meanDrawUs": 122063.3,
+      "maxDrawUs": 163700,
+      "maxFrameGapMs": 170,
+      "game": "platformer",
+      "renderProfile": {
+        "scenePaints": 100,
+        "terrainUs": 8697438,
+        "objectsUs": 310141,
+        "transferUs": 2728308,
+        "yieldUs": 466820
+      },
+      "playerX": 886.0918,
+      "playerY": 176,
+      "grounded": true,
+      "velocityX": 90,
+      "jumpSeq": 0,
+      "heap": 34144,
+      "x": 120,
+      "y": 140
+    }
+  },
+  "optimized": {
+    "seconds": 10.100080582953524,
+    "commands": 74,
+    "framesPerSecond": 22.475068207190418,
+    "scenePaintsPerSecond": 22.475068207190418,
+    "positionDelta": 908.2570999999999,
+    "meanMsPerPaint": {
+      "terrainUs": 6.066845814977974,
+      "objectsUs": 2.263237885462555,
+      "transferUs": 27.255444933920707,
+      "yieldUs": 3.4452246696035242
+    },
+    "end": {
+      "active": true,
+      "frames": 275,
+      "elapsedMs": 12252,
+      "fps": 22.44531,
+      "recentFps": 22.3301,
+      "lastDrawUs": 39378,
+      "meanDrawUs": 40252.6,
+      "maxDrawUs": 85731,
+      "maxFrameGapMs": 92,
+      "game": "platformer",
+      "renderProfile": {
+        "scenePaints": 275,
+        "sceneFps": 22.3301,
+        "paintUs": 10815250.0,
+        "terrainUs": 1662719,
+        "objectsUs": 611543,
+        "transferUs": 7494744,
+        "yieldUs": 941275
+      },
+      "playerX": 1141.348,
+      "playerY": 176,
+      "grounded": true,
+      "velocityX": 90,
+      "jumpSeq": 0,
+      "heap": 34472,
+      "x": 120,
+      "y": 140
+    }
+  }
+}
