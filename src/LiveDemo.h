@@ -2,6 +2,7 @@
 #include <ArduinoJson.h>
 bool liveActive();
 void liveSetDebugUi(bool enabled);
+void liveSetSelectiveRedraw(bool enabled);
 void liveSetGame(const char* game, bool restart);
 void liveSetEnabled(bool enabled);
 void liveSetPosition(int x, int y);

@@ -63,7 +63,8 @@ async def profile(args):
     move = 1 if args.workload == 'scroll' else 0
     try:
         await command({'active': True, 'game': 'platformer', 'restart': True,
-                       'move': move, 'jumpSeq': jump, 'debugUi': False})
+                       'move': move, 'jumpSeq': jump, 'debugUi': False,
+                       **({'selectiveRedraw': args.redraw == 'selective'} if args.redraw else {})})
         # Enter the scrolling section before sampling; idle/jump warm up in place.
         deadline = time.perf_counter() + 2
         while time.perf_counter() < deadline:
@@ -92,10 +93,12 @@ async def profile(args):
         paints = b['scenePaints'] - a['scenePaints']
         mean = {key: (b[key] - a[key]) / paints / 1000 if paints else None
                 for key in ['paintUs', 'terrainUs', 'objectsUs', 'transferUs', 'yieldUs']}
+        if 'compareUs' in b:
+            mean['compareUs'] = (b['compareUs'] - a['compareUs']) / paints / 1000 if paints else None
         frame_ms = elapsed * 1000 / paints if paints else None
         if paints:
             mean['insidePaintOtherMs'] = mean['paintUs'] - sum(mean[k] for k in
-                ['terrainUs', 'objectsUs', 'transferUs', 'yieldUs'])
+                ['terrainUs', 'objectsUs', 'transferUs', 'yieldUs'] + (['compareUs'] if 'compareUs' in mean else []))
             mean['outsidePaintMs'] = frame_ms - mean['paintUs']
         sorted_rtts = sorted(rtts)
         report = {
@@ -108,6 +111,9 @@ async def profile(args):
             'meanMsPerPaint': mean,
             'ackMedianMs': sorted_rtts[len(sorted_rtts) // 2] if rtts else None,
             'before': before, 'after': after,
+            'selectiveRedraw': b.get('selectiveRedraw'),
+            'pixelsPerPaint': (b['pixelsSent'] - a['pixelsSent']) / paints if paints and 'pixelsSent' in b else None,
+            'windowsPerPaint': (b['windowsSent'] - a['windowsSent']) / paints if paints and 'windowsSent' in b else None,
         }
         if args.workload != 'idle' and not paints:
             raise RuntimeError('No paints; another controller may be interfering')
@@ -126,6 +132,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--host', default='192.168.0.27')
     parser.add_argument('--transport', choices=['http', 'ws'], default='ws')
+    parser.add_argument('--redraw', choices=['full', 'selective'], help='Experimental runtime A/B switch')
     parser.add_argument('--workload', choices=['scroll', 'jump', 'idle'], default='scroll')
     parser.add_argument('--seconds', type=float, default=10)
     parser.add_argument('--output', type=Path, required=True)

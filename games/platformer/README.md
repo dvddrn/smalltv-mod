@@ -69,3 +69,5 @@ The first Peppa-inspired pass replaces the night palette with blue sky, smooth g
 Current full-screen/daytime profiling: [games17 frame budget and next optimization steps](performance-games17.md). The key limit is display output (~38 ms of a ~58 ms scrolling frame), with raw measurements and a transport/workload profiling tool included.
 
 Games18 replaces only the ESP8266 games build's RGB565 pixel writer with a pipelined FIFO path. Full-frame transfer drops from about 38.1 to 28.9 ms without changing artwork, pixel count or clocks. See [driver measurements and remaining limits](performance-games18.md) and [implementation/tests](../../src/display/README.md). Selective region rendering remains a separate next step.
+
+Selective-redraw prototype: [content-derived selective redraws](selective-redraw-exploration.md). The installed games19 experiment currently uses a ~2 KB exact solid-color tile cache, with full redraw available for A/B comparison. The exploration documents the measured tradeoffs and correctness checks.

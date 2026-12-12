@@ -40,6 +40,9 @@ void livePlatformInput(int move, uint32_t jumpSequence) {
 bool liveActive() {
   return enabled;
 }
+void liveSetSelectiveRedraw(bool value) {
+  platformGame.setSelectiveRedraw(value);
+}
 void liveSetDebugUi(bool value) {
   if (value == fpsGraph.enabled())
     return;

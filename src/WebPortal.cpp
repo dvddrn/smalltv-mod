@@ -1003,7 +1003,8 @@ static const char* applyLiveCommand(JsonDocument& cmd, JsonDocument& reply) {
   if ((!cmd["x"].isNull() && !cmd["x"].is<int>()) || (!cmd["y"].isNull() && !cmd["y"].is<int>()) ||
       (!cmd["text"].isNull() && !cmd["text"].is<const char*>()) ||
       (!cmd["active"].isNull() && !cmd["active"].is<bool>()) ||
-      (!cmd["debugUi"].isNull() && !cmd["debugUi"].is<bool>()))
+      (!cmd["debugUi"].isNull() && !cmd["debugUi"].is<bool>()) ||
+      (!cmd["selectiveRedraw"].isNull() && !cmd["selectiveRedraw"].is<bool>()))
     return "Invalid command fields";
   if ((!cmd["game"].isNull() && (!cmd["game"].is<const char*>() ||
                                  (strcmp(cmd["game"], "debug") && strcmp(cmd["game"], "pong") &&
@@ -1016,6 +1017,8 @@ static const char* applyLiveCommand(JsonDocument& cmd, JsonDocument& reply) {
     return "Invalid platformer input";
   if (!cmd["debugUi"].isNull())
     liveSetDebugUi(cmd["debugUi"].as<bool>());
+  if (!cmd["selectiveRedraw"].isNull())
+    liveSetSelectiveRedraw(cmd["selectiveRedraw"].as<bool>());
   const bool wasActive = liveActive();
   if (!cmd["active"].isNull())
     liveSetEnabled(cmd["active"].as<bool>());
