@@ -1,14 +1,34 @@
-// Platformer controls are state snapshots, with a monotonic jump edge counter.
-const platformKeys=new Set(),platformPointers=new Map();let platformJump=0,lastPlatformSend=0;
+// Send changes plus held-direction heartbeats. Idle pages must not send neutral
+// snapshots: another open controller may be actively driving the device.
+const platformKeys=new Set(),platformPointers=new Map();
+let platformJump=0,lastPlatformSend=0,platformChanged=false;
 function platformSnapshot(){const held=new Set([...platformKeys,...platformPointers.values()]);return {move:Number(held.has('right'))-Number(held.has('left')),jumpSeq:platformJump};}
-function releasePlatform(resetSequence=false){platformKeys.clear();platformPointers.clear();if(resetSequence)platformJump=0;document.querySelectorAll('[data-platform]').forEach(b=>b.setAttribute('aria-pressed','false'));}
-function platformPress(action){if(action==='jump')platformJump=(platformJump+1)>>>0;}
+function syncPlatformJump(sequence,inFlight=false){
+ // An idle viewer follows the device counter without sending an input packet.
+ // Do not replace a local jump that is queued, held, or awaiting acknowledgement.
+ if(!inFlight&&!platformChanged&&!platformKeys.size&&!platformPointers.size)platformJump=Number(sequence)>>>0;
+}
+function nextPlatformInput(now){
+ const state=platformSnapshot();
+ if(!platformChanged&&(state.move===0||now-lastPlatformSend<100))return null;
+ platformChanged=false;lastPlatformSend=now;return state;
+}
+function releasePlatform(resetSequence=false){
+ const wasMoving=platformSnapshot().move!==0;
+ platformKeys.clear();platformPointers.clear();
+ if(wasMoving)platformChanged=true;
+ if(resetSequence){platformJump=0;platformChanged=false;}
+ document.querySelectorAll('[data-platform]').forEach(b=>b.setAttribute('aria-pressed','false'));
+}
+function platformPress(action){if(action==='jump')platformJump=(platformJump+1)>>>0;platformChanged=true;}
 for(const button of document.querySelectorAll('[data-platform]')){
  button.addEventListener('pointerdown',e=>{e.preventDefault();if(!active||gameMode!=='platformer')return;button.setPointerCapture(e.pointerId);platformPointers.set(e.pointerId,button.dataset.platform);platformPress(button.dataset.platform);button.setAttribute('aria-pressed','true');});
- const up=e=>{platformPointers.delete(e.pointerId);button.setAttribute('aria-pressed','false');};
+ // A delayed lost-capture event from a previous button must not release a
+ // newer touch that reused the same pointer ID on a different button.
+ const up=e=>{if(platformPointers.get(e.pointerId)===button.dataset.platform){platformPointers.delete(e.pointerId);platformChanged=true;}button.setAttribute('aria-pressed','false');};
  for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,up);
 }
-function platformKey(e,down){if(gameMode!=='platformer'||!active||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const action={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',' ':'jump'}[e.key];if(!action)return;e.preventDefault();if(down){if(!platformKeys.has(action))platformPress(action);platformKeys.add(action);}else platformKeys.delete(action);}
+function platformKey(e,down){if(gameMode!=='platformer'||!active||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;const action={ArrowLeft:'left',ArrowRight:'right',ArrowUp:'jump',' ':'jump'}[e.key];if(!action)return;e.preventDefault();if(down){if(!platformKeys.has(action))platformPress(action);platformKeys.add(action);}else if(platformKeys.delete(action))platformChanged=true;}
 document.addEventListener('keydown',e=>platformKey(e,true));document.addEventListener('keyup',e=>platformKey(e,false));
-function platformReleaseOnBlur(){releasePlatform();if(gameMode==='platformer'&&active)pending=platformSnapshot();}
+function platformReleaseOnBlur(){releasePlatform();}
 window.addEventListener('blur',platformReleaseOnBlur);document.addEventListener('visibilitychange',()=>{if(document.hidden)platformReleaseOnBlur();});

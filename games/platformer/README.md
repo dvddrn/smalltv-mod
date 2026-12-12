@@ -7,7 +7,7 @@ A device-local platformer selected as **Platformer** on `/play`. Hold left/right
 - `PlatformerGame.h`: lifecycle, input expiry, simulation clock and striped RGB565 renderer. The 240×170 play area streams in four-row bands (1,920-byte static buffer), redrawing scenery without allocating a full framebuffer. Unchanged scenes are skipped. The shared FPS readout counts actual scene paints over roughly the last second, including 0 when stationary.
 - `web_controls.js`: touch/mouse/keyboard state, combined multi-touch controls, focus-loss release and jump sequence handling. Embedded into the `/play` page automatically by the build script.
 
-Control messages use `move: -1|0|1` and `jumpSeq: uint32`. A changed jump sequence queues a jump once; repeated heartbeat messages do not repeat it. The browser refreshes held state approximately every 100 ms. The device releases horizontal input after 500 ms without a refresh; friction then brings the character to rest. Use one controller at a time.
+Control messages use `move: -1|0|1` and `jumpSeq: uint32`. A changed jump sequence queues a jump once; repeated heartbeat messages do not repeat it. The browser sends changes immediately through its 50 ms pump and refreshes held horizontal directions approximately every 100 ms. Idle viewers stay silent; releasing a direction sends one neutral update. This prevents a second open page from cancelling the active controller. The device releases horizontal input after 500 ms without a refresh; friction then brings the character to rest. Use one active controller at a time; other idle pages can remain open. After updating from games8 or earlier, reload all `/play` pages so they stop running the old neutral-heartbeat loop.
 
 The shared game host integrates this module and exposes player position, grounded state, horizontal velocity and jump sequence in telemetry. Debug and Pong remain available. No asset uploads or extra servers are required.
 
@@ -18,10 +18,13 @@ From the firmware repository root:
 ```sh
 c++ -std=c++11 -Wall -Wextra -pedantic games/platformer/test_simulation.cpp -o /tmp/platformer-test
 /tmp/platformer-test
+node games/platformer/test_controls.mjs
 python3 games/platformer/test_device.py --host 192.168.0.27
 python3 games/platformer/benchmark_device.py --host 192.168.0.27 --output /tmp/platformer-benchmark.json
 ```
 
-The hardware test takes control of the device temporarily. Build with `pio run -e geektv_games`; normal OTA remains available. The scrolling demo schedules frames from their start time, so drawing time does not incur an additional 33 ms sleep as in the earlier demos. Simulation catch-up is bounded to 100 ms per render in at-most-8 ms steps.
+The hardware test takes control of the device temporarily. Add `--endurance` to walk all the way to the right boundary and reverse back (~35 seconds); leave idle viewers open but do not press their controls during that test. Build with `pio run -e geektv_games`; normal OTA remains available. The scrolling demo schedules frames from their start time, so drawing time does not incur an additional 33 ms sleep as in the earlier demos. Simulation catch-up is bounded to 100 ms per render in at-most-8 ms steps.
 
 See [performance.md](performance.md) for profiling results, optimizations and the remaining bottlenecks. `renderProfile` in live telemetry exposes cumulative microseconds per phase and the actual scene-paint count/rate. Counters reset on restarting/selecting the game; compare counter deltas to exclude warm-up and idle time. Close other controllers before benchmarking.
+
+`inputMove` and `inputAgeMs` telemetry show the current leased direction and time since the last input, useful for distinguishing missing input from a world boundary. A stopped scene reports 0 FPS, although physics and networking continue. World x ends at 2200 (about 24 seconds of walking from the start); Left should always move back from there.

@@ -14,6 +14,8 @@ class Game {
     if(jumpSequence!=lastJump){lastJump=jumpSequence;sim.jump();}
   }
   uint32_t jumpSequence() const { return lastJump; }
+  int inputDirection() const { return move; }
+  uint32_t inputAge(uint32_t now) const { return now-lastInput; }
   void release(){move=0;}
   void update(uint32_t now){
     uint32_t elapsed=now-lastTime;lastTime=now;
