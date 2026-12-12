@@ -6,6 +6,8 @@ Open the device's `/play` page for games and `/` for settings. Read [how_it_work
 
 The platform demo lives in [`games/platformer/`](games/platformer/README.md), with separate simulation, sprite, renderer and browser controls. Hold left/right and tap Jump; keyboard arrows and Space/Up work too.
 
+C++ formatting uses a pinned clang-format with changed-line scope. See [FORMATTING.md](FORMATTING.md) for setup and commands; untouched upstream files and generated headers are excluded.
+
 ---
 
 <p align="center">

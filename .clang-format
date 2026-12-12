@@ -1,0 +1,13 @@
+# Fork style: readable C++, applied only to files/lines we deliberately touch.
+BasedOnStyle: LLVM
+IndentWidth: 2
+ColumnLimit: 100
+PointerAlignment: Left
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+# Header order can matter on embedded targets. Keep it as authored.
+SortIncludes: Never
+IncludeBlocks: Preserve
+BreakStringLiterals: false

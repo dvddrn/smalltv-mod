@@ -1,0 +1,2 @@
+# Pin output across developer machines and future CI jobs.
+clang-format==23.1.5

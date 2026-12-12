@@ -1,0 +1,15 @@
+# Generated assets: edit their source and regenerate instead.
+src/liveui.h
+src/gamesettings.h
+src/webui.h
+# Dependencies, reference material and build/tool environments.
+lib/**
+sources/**
+vendor/**
+third_party/**
+managed_components/**
+.pio/**
+.pioenvs/**
+.piolibdeps/**
+.venv-format/**
+node_modules/**
